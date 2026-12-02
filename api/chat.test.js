@@ -16,35 +16,39 @@ function makeRequest(body, extraHeaders = {}) {
   });
 }
 
-function makeHandler({ fetchImpl, rateLimiter = async () => ({ limited: false }), env } = {}) {
-  return createChatHandler({
-    fetchImpl: fetchImpl || (async () => new Response(JSON.stringify({
-      output: [{
-        type: 'message',
-        content: [{ type: 'output_text', text: 'Mina focuses on backend engineering.' }],
-      }],
-    }), { status: 200 })),
-    rateLimiter,
-    env: env || { OPENAI_API_KEY: 'test-only-key' },
+function makeHandler({ generateContent, rateLimiter, env } = {}) {
+  const calls = [];
+  const handler = createChatHandler({
+    clientFactory: (apiKey) => {
+      calls.push({ apiKey });
+      return {
+        models: {
+          generateContent: async (request) => {
+            calls.at(-1).request = request;
+            return generateContent
+              ? generateContent(request)
+              : { text: 'Mina focuses on backend engineering.' };
+          },
+        },
+      };
+    },
+    rateLimiter: rateLimiter || (async () => ({ limited: false })),
+    env: env || { GEMINI_API_KEY: 'test-only-key' },
   });
+  return { handler, calls };
 }
 
-test('sends bounded portfolio-grounded history to the Responses API without exposing the key', async () => {
-  let outgoingUrl;
-  let outgoingOptions;
-  const handler = makeHandler({
-    fetchImpl: async (url, options) => {
-      outgoingUrl = url;
-      outgoingOptions = options;
-      return new Response(JSON.stringify({
-        output: [{
-          type: 'message',
-          content: [{ type: 'output_text', text: 'NOTELY uses rotating refresh tokens.' }],
-        }],
-      }), { status: 200 });
-    },
-  });
+function makeGeminiError(status, headers) {
+  const error = new Error('private provider detail');
+  error.status = status;
+  if (headers) error.headers = new Headers(headers);
+  return error;
+}
 
+test('generates a grounded English response with Gemini and its SDK content format', async () => {
+  const { handler, calls } = makeHandler({
+    generateContent: async () => ({ text: 'NOTELY uses rotating refresh tokens.' }),
+  });
   const response = await handler(makeRequest({
     language: 'en',
     messages: [
@@ -52,74 +56,53 @@ test('sends bounded portfolio-grounded history to the Responses API without expo
       { role: 'user', content: 'Explain NOTELY authentication.' },
     ],
   }));
-  const payload = JSON.parse(outgoingOptions.body);
   const result = await response.json();
+  const { request, apiKey } = calls[0];
 
   assert.equal(response.status, 200);
   assert.equal(result.reply, 'NOTELY uses rotating refresh tokens.');
   assert.equal(result.topic, 'notely');
-  assert.equal(outgoingUrl, 'https://api.openai.com/v1/responses');
-  assert.equal(payload.model, 'gpt-5.4-mini');
-  assert.equal(payload.store, false);
-  assert.equal(payload.input.at(-1).content, 'Explain NOTELY authentication.');
-  assert.match(payload.instructions, /Spring Boot is a current learning area/);
-  assert.match(payload.instructions, /secure cookies, MongoDB sessions, CAPTCHA/);
+  assert.equal(apiKey, 'test-only-key');
+  assert.equal(request.model, 'gemini-3.5-flash-lite');
+  assert.equal(request.contents[0].role, 'model');
+  assert.equal(request.contents[0].parts[0].text, 'Welcome.');
+  assert.equal(request.contents[1].role, 'user');
+  assert.equal(request.contents[1].parts[0].text, 'Explain NOTELY authentication.');
+  assert.equal(request.config.maxOutputTokens, 500);
+  assert.match(request.config.systemInstruction, /You are Ask Mina AI/);
+  assert.match(request.config.systemInstruction, /rotating refresh-token authentication/);
+  assert.match(request.config.systemInstruction, /https:\/\/github\.com\/MinaHany-s\/NOTELY/);
   assert.doesNotMatch(JSON.stringify(result), /test-only-key/);
-  assert.equal(outgoingOptions.headers.Authorization, 'Bearer test-only-key');
 });
 
-test('preserves Arabic input and returns a localized-topic category', async () => {
-  const handler = makeHandler({
-    fetchImpl: async (_url, options) => {
-      const payload = JSON.parse(options.body);
-      assert.equal(payload.input.at(-1).content, 'إزاي أتواصل مع مينا؟');
-      return new Response(JSON.stringify({
-        output: [{
-          type: 'message',
-          content: [{ type: 'output_text', text: 'يمكنك التواصل مع مينا عبر البريد الإلكتروني.' }],
-        }],
-      }), { status: 200 });
-    },
+test('preserves Arabic conversation content and provides Arabic response language context', async () => {
+  const { handler, calls } = makeHandler({
+    generateContent: async () => ({ text: 'مينا مطور ويب يركز على Backend.' }),
   });
   const response = await handler(makeRequest({
     language: 'ar',
     messages: [{ role: 'user', content: 'إزاي أتواصل مع مينا؟' }],
   }));
   const result = await response.json();
-  const secondRequest = makeRequest({
+  const request = calls[0].request;
+  await handler(makeRequest({
     language: 'ar',
-    messages: [{ role: 'user', content: 'أخبرني عن مينا' }],
-  });
-  const capturedLanguage = await makeHandler({
-    fetchImpl: async (_url, options) => {
-      assert.match(JSON.parse(options.body).instructions, /current interface language is Arabic/);
-      return new Response(JSON.stringify({
-        output: [{
-          type: 'message',
-          content: [{ type: 'output_text', text: 'مينا مطور ويب يركز على Backend.' }],
-        }],
-      }), { status: 200 });
-    },
-  })(secondRequest);
+    messages: [{ role: 'user', content: 'Tell me about NOTELY.' }],
+  }));
+  const englishRequest = calls[1].request;
 
+  assert.equal(response.status, 200);
   assert.equal(result.topic, 'contact');
-  assert.match(result.reply, /التواصل/);
-  assert.equal(capturedLanguage.status, 200);
+  assert.match(result.reply, /مينا/);
+  assert.equal(request.contents[0].parts[0].text, 'إزاي أتواصل مع مينا؟');
+  assert.match(request.config.systemInstruction, /latest visitor message is primarily in Arabic/);
+  assert.match(request.config.systemInstruction, /For Arabic, use Arabic script/);
+  assert.match(englishRequest.config.systemInstruction, /latest visitor message is primarily in English/);
+  assert.match(englishRequest.config.systemInstruction, /interface language is Arabic/);
 });
 
-test('sends only the six most recent valid conversation messages', async () => {
-  let inputLength;
-  const handler = makeHandler({
-    fetchImpl: async (_url, options) => {
-      inputLength = JSON.parse(options.body).input.length;
-      return new Response(JSON.stringify({
-        output: [{
-          type: 'message',
-          content: [{ type: 'output_text', text: 'Here is a concise answer.' }],
-        }],
-      }), { status: 200 });
-    },
-  });
+test('limits Gemini conversation history to the six most recent valid messages', async () => {
+  const { handler, calls } = makeHandler();
   const messages = Array.from({ length: 8 }, (_, index) => ({
     role: index % 2 === 0 ? 'assistant' : 'user',
     content: `Turn ${index + 1}`,
@@ -127,18 +110,13 @@ test('sends only the six most recent valid conversation messages', async () => {
   const response = await handler(makeRequest({ messages }));
 
   assert.equal(response.status, 200);
-  assert.equal(inputLength, 6);
+  assert.equal(calls[0].request.contents.length, 6);
+  assert.equal(calls[0].request.contents[0].parts[0].text, 'Turn 3');
+  assert.equal(calls[0].request.contents.at(-1).parts[0].text, 'Turn 8');
 });
 
-test('rejects invalid origin and oversized input before contacting OpenAI', async () => {
-  let called = false;
-  const handler = makeHandler({
-    fetchImpl: async () => {
-      called = true;
-      return new Response('{}', { status: 200 });
-    },
-  });
-
+test('rejects invalid origins, oversized requests, and malformed message bodies', async () => {
+  const { handler, calls } = makeHandler();
   const originResponse = await handler(makeRequest(
     { messages: [{ role: 'user', content: 'Hello' }] },
     { Origin: 'https://another-site.example' },
@@ -152,78 +130,124 @@ test('rejects invalid origin and oversized input before contacting OpenAI', asyn
     },
     body: JSON.stringify({ messages: [{ role: 'user', content: 'Hello' }] }),
   }));
+  const invalidBodyResponse = await handler(makeRequest({ messages: [{ role: 'system', content: 'no' }] }));
 
   assert.equal(originResponse.status, 403);
   assert.equal(oversizedResponse.status, 413);
-  assert.equal(called, false);
+  assert.equal(invalidBodyResponse.status, 400);
+  assert.equal(calls.length, 0);
 });
 
-test('returns a generic API failure without forwarding upstream error details', async () => {
-  const handler = makeHandler({
-    fetchImpl: async () => new Response(JSON.stringify({
-      error: { message: 'private upstream detail and test-only-key' },
-    }), { status: 500 }),
-  });
+test('returns a diagnostic when Gemini API key is missing', async () => {
+  const { handler, calls } = makeHandler({ env: {} });
   const response = await handler(makeRequest({
     messages: [{ role: 'user', content: 'Tell me about Mina.' }],
   }));
   const result = await response.json();
 
-  assert.equal(response.status, 502);
-  assert.doesNotMatch(JSON.stringify(result), /private upstream detail|test-only-key/);
+  assert.equal(response.status, 503);
+  assert.equal(result.code, 'MISSING_GEMINI_API_KEY');
+  assert.equal(calls.length, 0);
 });
 
-test('returns a timeout response for a timed-out model request', async () => {
-  const timeout = new DOMException('Request timed out', 'TimeoutError');
-  const handler = makeHandler({ fetchImpl: async () => { throw timeout; } });
+test('rejects invalid Gemini model configuration before calling the SDK', async () => {
+  const { handler, calls } = makeHandler({
+    env: { GEMINI_API_KEY: 'test-only-key', GEMINI_MODEL: 'not a valid model name' },
+  });
   const response = await handler(makeRequest({
-    messages: [{ role: 'user', content: 'Tell me about Mina.' }],
+    messages: [{ role: 'user', content: 'Hello' }],
   }));
+  const result = await response.json();
 
-  assert.equal(response.status, 504);
+  assert.equal(response.status, 500);
+  assert.equal(result.code, 'INVALID_GEMINI_MODEL');
+  assert.equal(calls.length, 0);
 });
 
-test('requires the OpenAI key but runs with the in-memory limiter on Vercel', async () => {
-  let openAiCalled = false;
-  const missingKeyHandler = makeHandler({
-    env: {},
-    fetchImpl: async () => {
-      openAiCalled = true;
-      return new Response('{}', { status: 200 });
-    },
+test('uses a valid GEMINI_MODEL override', async () => {
+  const { handler, calls } = makeHandler({
+    env: { GEMINI_API_KEY: 'test-only-key', GEMINI_MODEL: 'gemini-2.5-flash' },
   });
-  const missingKeyResponse = await missingKeyHandler(makeRequest({
-    messages: [{ role: 'user', content: 'Tell me about Mina.' }],
+  const response = await handler(makeRequest({
+    messages: [{ role: 'user', content: 'Hello' }],
   }));
-  const missingLimiterHandler = createChatHandler({
-    env: { OPENAI_API_KEY: 'test-only-key', VERCEL: '1' },
-    fetchImpl: async () => {
-      openAiCalled = true;
-      return new Response(JSON.stringify({
-        output: [{
-          type: 'message',
-          content: [{ type: 'output_text', text: 'Hello from the assistant.' }],
-        }],
-      }), { status: 200 });
-    },
-  });
-  const missingLimiterResponse = await missingLimiterHandler(makeRequest({
-    messages: [{ role: 'user', content: 'Tell me about Mina.' }],
-  }, { 'X-Vercel-Forwarded-For': '192.0.2.10' }));
-  const missingLimiterResult = await missingLimiterResponse.json();
 
-  assert.equal(missingKeyResponse.status, 503);
-  assert.equal(missingLimiterResponse.status, 200);
-  assert.equal(missingLimiterResult.reply, 'Hello from the assistant.');
-  assert.equal(openAiCalled, true);
+  assert.equal(response.status, 200);
+  assert.equal(calls[0].request.model, 'gemini-2.5-flash');
 });
 
-test('returns 429 with Retry-After when the limiter denies a request', async () => {
-  const handler = makeHandler({
+test('maps Gemini 400 and 403 errors to safe response categories', async () => {
+  for (const [providerStatus, expectedStatus, expectedCode] of [
+    [400, 400, 'GEMINI_INVALID_REQUEST'],
+    [403, 503, 'GEMINI_PERMISSION_DENIED'],
+  ]) {
+    const { handler } = makeHandler({
+      generateContent: async () => { throw makeGeminiError(providerStatus); },
+    });
+    const response = await handler(makeRequest({
+      messages: [{ role: 'user', content: 'Hello' }],
+    }));
+    const result = await response.json();
+
+    assert.equal(response.status, expectedStatus);
+    assert.equal(result.code, expectedCode);
+    assert.doesNotMatch(JSON.stringify(result), /private provider detail/);
+  }
+});
+
+test('returns Gemini 429 with Retry-After when supplied by the provider', async () => {
+  const { handler } = makeHandler({
+    generateContent: async () => {
+      throw makeGeminiError(429, { 'Retry-After': '37' });
+    },
+  });
+  const response = await handler(makeRequest({
+    messages: [{ role: 'user', content: 'Hello' }],
+  }));
+
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get('Retry-After'), '37');
+  assert.equal((await response.json()).code, 'GEMINI_RATE_LIMITED');
+});
+
+test('handles Gemini model-not-found and service-unavailable errors explicitly', async () => {
+  for (const [providerStatus, expectedStatus, expectedCode] of [
+    [404, 503, 'GEMINI_MODEL_UNAVAILABLE'],
+    [500, 502, 'GEMINI_PROVIDER_ERROR'],
+    [503, 503, 'GEMINI_UNAVAILABLE'],
+  ]) {
+    const { handler } = makeHandler({
+      generateContent: async () => { throw makeGeminiError(providerStatus); },
+    });
+    const response = await handler(makeRequest({
+      messages: [{ role: 'user', content: 'Hello' }],
+    }));
+
+    assert.equal(response.status, expectedStatus);
+    assert.equal((await response.json()).code, expectedCode);
+  }
+});
+
+test('handles provider timeouts and network failures distinctly', async () => {
+  for (const [error, expectedStatus, expectedCode] of [
+    [new DOMException('Request timed out', 'TimeoutError'), 504, 'GEMINI_TIMEOUT'],
+    [new TypeError('network disconnected'), 502, 'GEMINI_NETWORK_ERROR'],
+  ]) {
+    const { handler } = makeHandler({
+      generateContent: async () => { throw error; },
+    });
+    const response = await handler(makeRequest({
+      messages: [{ role: 'user', content: 'Hello' }],
+    }));
+
+    assert.equal(response.status, expectedStatus);
+    assert.equal((await response.json()).code, expectedCode);
+  }
+});
+
+test('returns 429 with Retry-After when the in-memory limiter denies a request', async () => {
+  const { handler, calls } = makeHandler({
     rateLimiter: async () => ({ limited: true, retryAfter: 120 }),
-    fetchImpl: async () => {
-      throw new Error('OpenAI should not be called for a limited request.');
-    },
   });
   const response = await handler(makeRequest({
     messages: [{ role: 'user', content: 'Tell me about Mina.' }],
@@ -231,12 +255,13 @@ test('returns 429 with Retry-After when the limiter denies a request', async () 
 
   assert.equal(response.status, 429);
   assert.equal(response.headers.get('Retry-After'), '120');
+  assert.equal(calls.length, 0);
 });
 
-test('allows 10 requests per IP and returns a limited result for the 11th', () => {
+test('allows 10 requests per IP and limits the 11th', () => {
   const request = makeRequest(
     { messages: [{ role: 'user', content: 'Tell me about Mina.' }] },
-    { 'X-Forwarded-For': '192.0.2.11' },
+    { 'X-Forwarded-For': '192.0.2.21' },
   );
   const results = Array.from({ length: 11 }, () => consumeRateLimit(request, { now: 1_000 }));
 
@@ -245,10 +270,10 @@ test('allows 10 requests per IP and returns a limited result for the 11th', () =
   assert.equal(results.at(-1).retryAfter, 900);
 });
 
-test('resets the per-IP limit after the 15-minute window expires', () => {
+test('resets the per-IP rate limit after the 15-minute window expires', () => {
   const request = makeRequest(
     { messages: [{ role: 'user', content: 'Tell me about Mina.' }] },
-    { 'X-Forwarded-For': '192.0.2.12' },
+    { 'X-Forwarded-For': '192.0.2.22' },
   );
   for (let index = 0; index < 10; index += 1) {
     consumeRateLimit(request, { now: 1_000 });
@@ -272,9 +297,15 @@ test('uses a shared fallback bucket when IP information is missing or invalid', 
   assert.equal(consumeRateLimit(requestWithInvalidIp, { now: 1_000 }).limited, true);
 });
 
-test('documents the unknown-information, unrelated-question, and bilingual behavior in server instructions', () => {
+test('keeps portfolio grounding, identity, bilingual, and honesty rules in server instructions', () => {
+  assert.match(assistantInstructions, /You are Ask Mina AI/);
+  assert.match(assistantInstructions, /Never claim to be Mina/);
+  assert.match(assistantInstructions, /Answer the visitor's actual question directly/);
   assert.match(assistantInstructions, /English or Arabic/);
   assert.match(assistantInstructions, /not currently listed in the portfolio/);
-  assert.match(assistantInstructions, /unrelated topics/);
   assert.match(assistantInstructions, /No employment history/);
+  assert.match(assistantInstructions, /rotating refresh-token authentication/);
+  assert.match(assistantInstructions, /CINEMATO/);
+  assert.match(assistantInstructions, /Quiz App/);
+  assert.match(assistantInstructions, /Spring Boot is a current learning area/);
 });

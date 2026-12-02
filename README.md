@@ -26,12 +26,15 @@ Responsive layout, colors, and motion styles live in `src/style.css`. The portra
 
 ## Ask Mina AI
 
-The assistant uses a Vercel serverless function at `/api/chat` and the OpenAI Responses API with `gpt-5.4-mini`. Its portfolio knowledge and model instructions live in `api/assistantKnowledge.js`; they are not imported by the browser app. The chat sends at most six recent messages, caps request size, does not store Responses API requests, and returns generic errors instead of upstream details.
+The assistant uses the `/api/chat` Vercel function and Google's official `@google/genai` SDK. Its verified portfolio knowledge and instructions live in `api/assistantKnowledge.js`; they are only used by the server, not imported by the browser app. The API accepts at most six recent messages, caps request size, and returns safe provider error categories without exposing credentials or upstream details.
 
-Configure these server-only environment variables in the Vercel project settings:
+Set these server-only environment variables in Vercel project settings or a local `.env.local` file. Vercel must use Node.js 22 or newer; redeploy after changing project environment variables.
 
-- `OPENAI_API_KEY`
+- `GEMINI_API_KEY` (required; create one in [Google AI Studio](https://aistudio.google.com/apikey))
+- `GEMINI_MODEL` (optional; defaults to `gemini-3.5-flash-lite`)
 
-The API limits each IP to 10 requests per 15 minutes using an in-memory limiter. Limits are per server instance and are not globally shared across Vercel instances, so a visitor may have separate limits on different instances. The same limiter runs during local development. Copy `.env.example` to `.env.local` and add your OpenAI key. Never prefix this secret with `VITE_` or commit a local environment file.
+Google currently marks `gemini-2.5-flash` deprecated and routes it to `gemini-3.5-flash-lite`; the latter is documented as available on the free tier. The model can be overridden with `GEMINI_MODEL`. Never prefix the API key with `VITE_` or commit a local environment file.
 
-Run the API unit tests with `node --test api/chat.test.js`.
+The API limits each IP to 10 requests per 15 minutes using an in-memory limiter. Limits are per server instance and are not globally shared across Vercel instances, so a visitor may have separate limits on different instances. The same limiter runs during local development.
+
+For local development, copy `.env.example` to `.env.local`, add your Gemini API key, then run `npm run dev`. Run API tests with `npm test` and create a production build with `npm run build`.

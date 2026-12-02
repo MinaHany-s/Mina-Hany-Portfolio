@@ -83,9 +83,9 @@ function localChatApi() {
 }
 
 export default defineConfig(({ mode }) => {
-  const serverEnv = loadEnv(mode, process.cwd(), 'OPENAI_');
-  if (!process.env.OPENAI_API_KEY && serverEnv.OPENAI_API_KEY) {
-    process.env.OPENAI_API_KEY = serverEnv.OPENAI_API_KEY;
+  const serverEnv = loadEnv(mode, process.cwd(), 'GEMINI_');
+  for (const key of ['GEMINI_API_KEY', 'GEMINI_MODEL']) {
+    if (!process.env[key] && serverEnv[key]) process.env[key] = serverEnv[key];
   }
 
   return {
