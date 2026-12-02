@@ -31,9 +31,7 @@ The assistant uses a Vercel serverless function at `/api/chat` and the OpenAI Re
 Configure these server-only environment variables in the Vercel project settings:
 
 - `OPENAI_API_KEY`
-- `UPSTASH_REDIS_REST_URL`
-- `UPSTASH_REDIS_REST_TOKEN`
 
-The Upstash Redis REST credentials enable an atomic, shared limit of 10 requests per client IP per 10 minutes. Vercel requests fail closed if shared rate limiting is not configured or unavailable. For local development, copy `.env.example` to `.env.local` and add your credentials; the Vite development adapter uses a bounded in-memory limiter when Upstash is not configured. Never prefix these secrets with `VITE_` or commit a local environment file.
+The API limits each IP to 10 requests per 15 minutes using an in-memory limiter. Limits are per server instance and are not globally shared across Vercel instances, so a visitor may have separate limits on different instances. The same limiter runs during local development. Copy `.env.example` to `.env.local` and add your OpenAI key. Never prefix this secret with `VITE_` or commit a local environment file.
 
 Run the API unit tests with `node --test api/chat.test.js`.

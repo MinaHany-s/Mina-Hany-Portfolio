@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { assistantInstructions } from './assistantKnowledge.js';
 import { createChatHandler, MAX_REQUEST_BYTES } from './chat.js';
@@ -184,7 +183,7 @@ test('returns a timeout response for a timed-out model request', async () => {
   assert.equal(response.status, 504);
 });
 
-test('fails closed when the OpenAI key or production shared limiter is missing', async () => {
+test('requires the OpenAI key but runs with the in-memory limiter on Vercel', async () => {
   let openAiCalled = false;
   const missingKeyHandler = makeHandler({
     env: {},
@@ -200,16 +199,23 @@ test('fails closed when the OpenAI key or production shared limiter is missing',
     env: { OPENAI_API_KEY: 'test-only-key', VERCEL: '1' },
     fetchImpl: async () => {
       openAiCalled = true;
-      return new Response('{}', { status: 200 });
+      return new Response(JSON.stringify({
+        output: [{
+          type: 'message',
+          content: [{ type: 'output_text', text: 'Hello from the assistant.' }],
+        }],
+      }), { status: 200 });
     },
   });
   const missingLimiterResponse = await missingLimiterHandler(makeRequest({
     messages: [{ role: 'user', content: 'Tell me about Mina.' }],
-  }));
+  }, { 'X-Vercel-Forwarded-For': '192.0.2.10' }));
+  const missingLimiterResult = await missingLimiterResponse.json();
 
   assert.equal(missingKeyResponse.status, 503);
-  assert.equal(missingLimiterResponse.status, 503);
-  assert.equal(openAiCalled, false);
+  assert.equal(missingLimiterResponse.status, 200);
+  assert.equal(missingLimiterResult.reply, 'Hello from the assistant.');
+  assert.equal(openAiCalled, true);
 });
 
 test('returns 429 with Retry-After when the limiter denies a request', async () => {
@@ -227,20 +233,43 @@ test('returns 429 with Retry-After when the limiter denies a request', async () 
   assert.equal(response.headers.get('Retry-After'), '120');
 });
 
-test('applies the local fixed-window rate limit when not running on Vercel', async () => {
-  const clientIp = `test-${randomUUID()}`;
+test('allows 10 requests per IP and returns a limited result for the 11th', () => {
   const request = makeRequest(
     { messages: [{ role: 'user', content: 'Tell me about Mina.' }] },
-    { 'X-Forwarded-For': clientIp },
+    { 'X-Forwarded-For': '192.0.2.11' },
   );
-  const results = [];
+  const results = Array.from({ length: 11 }, () => consumeRateLimit(request, { now: 1_000 }));
 
-  for (let index = 0; index < 11; index += 1) {
-    results.push(await consumeRateLimit(request, { env: {}, now: 1_000 }));
+  assert.equal(results.filter((result) => !result.limited).length, 10);
+  assert.equal(results.at(-1).limited, true);
+  assert.equal(results.at(-1).retryAfter, 900);
+});
+
+test('resets the per-IP limit after the 15-minute window expires', () => {
+  const request = makeRequest(
+    { messages: [{ role: 'user', content: 'Tell me about Mina.' }] },
+    { 'X-Forwarded-For': '192.0.2.12' },
+  );
+  for (let index = 0; index < 10; index += 1) {
+    consumeRateLimit(request, { now: 1_000 });
   }
 
-  assert.equal(results.filter((result) => result.limited).length, 1);
-  assert.equal(results.at(-1).limited, true);
+  assert.equal(consumeRateLimit(request, { now: 1_001 }).limited, true);
+  assert.equal(consumeRateLimit(request, { now: 901_000 }).limited, false);
+});
+
+test('uses a shared fallback bucket when IP information is missing or invalid', () => {
+  const requestWithoutIp = makeRequest({ messages: [{ role: 'user', content: 'Hello' }] });
+  const requestWithInvalidIp = makeRequest(
+    { messages: [{ role: 'user', content: 'Hello' }] },
+    { 'X-Forwarded-For': 'not-an-ip' },
+  );
+
+  for (let index = 0; index < 10; index += 1) {
+    consumeRateLimit(requestWithoutIp, { now: 1_000 });
+  }
+
+  assert.equal(consumeRateLimit(requestWithInvalidIp, { now: 1_000 }).limited, true);
 });
 
 test('documents the unknown-information, unrelated-question, and bilingual behavior in server instructions', () => {

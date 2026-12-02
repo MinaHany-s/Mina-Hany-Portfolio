@@ -83,12 +83,9 @@ function localChatApi() {
 }
 
 export default defineConfig(({ mode }) => {
-  const serverEnv = {
-    ...loadEnv(mode, process.cwd(), 'OPENAI_'),
-    ...loadEnv(mode, process.cwd(), 'UPSTASH_'),
-  };
-  for (const key of ['OPENAI_API_KEY', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN']) {
-    if (!process.env[key] && serverEnv[key]) process.env[key] = serverEnv[key];
+  const serverEnv = loadEnv(mode, process.cwd(), 'OPENAI_');
+  if (!process.env.OPENAI_API_KEY && serverEnv.OPENAI_API_KEY) {
+    process.env.OPENAI_API_KEY = serverEnv.OPENAI_API_KEY;
   }
 
   return {

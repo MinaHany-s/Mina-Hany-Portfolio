@@ -1,5 +1,5 @@
 import { assistantInstructions } from './assistantKnowledge.js';
-import { consumeRateLimit, RateLimitUnavailableError } from './rateLimit.js';
+import { consumeRateLimit } from './rateLimit.js';
 
 export const MAX_REQUEST_BYTES = 16_000;
 const MAX_USER_MESSAGE_CHARS = 1200;
@@ -152,13 +152,9 @@ export function createChatHandler({
 
     let limit;
     try {
-      limit = await rateLimiter(request, { env });
-    } catch (error) {
-      if (!(error instanceof RateLimitUnavailableError)) {
-        console.error('[ask-mina] Rate limiter failed.');
-      } else {
-        console.error('[ask-mina] Shared rate limiter is unavailable.');
-      }
+      limit = await rateLimiter(request);
+    } catch {
+      console.error('[ask-mina] Rate limiter failed.');
       return jsonResponse({ error: 'The assistant is temporarily unavailable.' }, 503);
     }
 
