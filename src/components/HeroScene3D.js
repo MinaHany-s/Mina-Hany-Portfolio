@@ -57,9 +57,9 @@ export function createHeroScene({ host, canvas, context, pointer, initialStage =
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFSoftShadowMap;
 
-  scene.add(new HemisphereLight(0xb9d1ff, 0x10151c, 1.8));
+  scene.add(new HemisphereLight(0xf5f5f5, 0x0b0b0b, 1.8));
 
-  const keyLight = new DirectionalLight(0xe4efff, 3.4);
+  const keyLight = new DirectionalLight(0xf5f5f5, 3.4);
   keyLight.position.set(-3.5, 5, 5);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(512, 512);
@@ -70,13 +70,13 @@ export function createHeroScene({ host, canvas, context, pointer, initialStage =
   keyLight.shadow.bias = -0.0004;
   scene.add(keyLight);
 
-  const blueLight = new PointLight(0x397dff, 16, 8, 2);
+  const blueLight = new PointLight(0x176bff, 16, 8, 2);
   blueLight.position.set(-3, 1.2, 2.4);
   scene.add(blueLight);
 
-  const warmLight = new PointLight(0xff805f, 8, 6, 2);
-  warmLight.position.set(2.8, -1.5, 1.8);
-  scene.add(warmLight);
+  const fillLight = new PointLight(0xa1a1aa, 4, 6, 2);
+  fillLight.position.set(2.8, -1.5, 1.8);
+  scene.add(fillLight);
 
   const model = new Group();
   model.rotation.set(-0.08, 0.1, -0.025);
@@ -87,21 +87,21 @@ export function createHeroScene({ host, canvas, context, pointer, initialStage =
 
   const deckGeometry = new BoxGeometry(2.65, 0.34, 1.72);
   const deckMaterial = new MeshPhysicalMaterial({
-    color: 0x172230,
+    color: 0x1b1b1b,
     metalness: 0.7,
     roughness: 0.29,
     clearcoat: 0.8,
     clearcoatRoughness: 0.23,
   });
   const edgeGeometry = new EdgesGeometry(deckGeometry);
-  const deckEdgeMaterial = new LineBasicMaterial({ color: 0x6786b6, transparent: true, opacity: 0.72 });
+  const deckEdgeMaterial = new LineBasicMaterial({ color: 0x176bff, transparent: true, opacity: 0.42 });
   const coreGeometry = new IcosahedronGeometry(0.22, 1);
   const portGeometry = new CylinderGeometry(0.04, 0.04, 0.035, 12);
-  const portMaterial = new MeshStandardMaterial({ color: 0x8dbaff, emissive: 0x214b90, emissiveIntensity: 1.2, metalness: 0.45, roughness: 0.32 });
+  const portMaterial = new MeshStandardMaterial({ color: 0xa1a1aa, emissive: 0x0d2b66, emissiveIntensity: 0.7, metalness: 0.45, roughness: 0.32 });
   const coreMaterials = [
-    new MeshStandardMaterial({ color: 0x9ac4ff, emissive: 0x367cff, emissiveIntensity: 1.6, metalness: 0.28, roughness: 0.24 }),
-    new MeshStandardMaterial({ color: 0x9affeb, emissive: 0x31baa9, emissiveIntensity: 1.4, metalness: 0.3, roughness: 0.24 }),
-    new MeshStandardMaterial({ color: 0xffc2a7, emissive: 0xff704a, emissiveIntensity: 1.35, metalness: 0.25, roughness: 0.26 }),
+    new MeshStandardMaterial({ color: 0xf5f5f5, emissive: 0x176bff, emissiveIntensity: 1.1, metalness: 0.28, roughness: 0.24 }),
+    new MeshStandardMaterial({ color: 0x3d82ff, emissive: 0x0d2b66, emissiveIntensity: 1.1, metalness: 0.3, roughness: 0.24 }),
+    new MeshStandardMaterial({ color: 0xa1a1aa, emissive: 0x176bff, emissiveIntensity: 0.85, metalness: 0.25, roughness: 0.26 }),
   ];
   const coreNodes = [];
 
@@ -142,13 +142,13 @@ export function createHeroScene({ host, canvas, context, pointer, initialStage =
   ]);
   const routeMesh = new Mesh(
     new TubeGeometry(route, 100, 0.022, 8, false),
-    new MeshStandardMaterial({ color: 0x6ebcff, emissive: 0x277bff, emissiveIntensity: 1.7, metalness: 0.25, roughness: 0.3 }),
+    new MeshStandardMaterial({ color: 0x3d82ff, emissive: 0x176bff, emissiveIntensity: 1.1, metalness: 0.25, roughness: 0.3 }),
   );
   model.add(routeMesh);
 
   const request = new Mesh(
     new SphereGeometry(0.16, 24, 18),
-    new MeshPhysicalMaterial({ color: 0xd7f2ff, emissive: 0x397dff, emissiveIntensity: 2, metalness: 0.2, roughness: 0.18, clearcoat: 1 }),
+    new MeshPhysicalMaterial({ color: 0xf5f5f5, emissive: 0x176bff, emissiveIntensity: 1.2, metalness: 0.2, roughness: 0.18, clearcoat: 1 }),
   );
   request.position.copy(stagePositions[stageIndex]);
   request.castShadow = true;
@@ -156,7 +156,7 @@ export function createHeroScene({ host, canvas, context, pointer, initialStage =
 
   const requestRing = new Mesh(
     new TorusGeometry(0.25, 0.016, 8, 36),
-    new MeshBasicMaterial({ color: 0x8be7ff }),
+    new MeshBasicMaterial({ color: 0x3d82ff }),
   );
   requestRing.rotation.x = 0.35;
   requestRing.position.copy(request.position);
@@ -164,7 +164,7 @@ export function createHeroScene({ host, canvas, context, pointer, initialStage =
 
   const base = new Mesh(
     new CylinderGeometry(2.15, 2.32, 0.12, 64),
-    new MeshStandardMaterial({ color: 0x0d141d, metalness: 0.68, roughness: 0.38 }),
+    new MeshStandardMaterial({ color: 0x141414, metalness: 0.68, roughness: 0.38 }),
   );
   base.position.set(0, -1.53, 0);
   base.receiveShadow = true;
@@ -173,14 +173,14 @@ export function createHeroScene({ host, canvas, context, pointer, initialStage =
 
   const baseEdge = new Mesh(
     new CylinderGeometry(2.33, 2.37, 0.035, 64),
-    new MeshStandardMaterial({ color: 0x27456d, metalness: 0.72, roughness: 0.3, emissive: 0x102e5c, emissiveIntensity: 0.6 }),
+    new MeshStandardMaterial({ color: 0x2a2a2a, metalness: 0.72, roughness: 0.3, emissive: 0x0d2b66, emissiveIntensity: 0.35 }),
   );
   baseEdge.position.set(0, -1.61, 0);
   model.add(baseEdge);
 
   const floor = new Mesh(
     new CircleGeometry(2.15, 64),
-    new MeshStandardMaterial({ color: 0x0d141d, metalness: 0.28, roughness: 0.88 }),
+    new MeshStandardMaterial({ color: 0x0b0b0b, metalness: 0.28, roughness: 0.88 }),
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(0, -1.46, 0);

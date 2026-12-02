@@ -7,42 +7,42 @@ function StaticModel({ stageIndex, onTokenPointerDown, onTokenPointerMove, onTok
   return <svg className="hero-scene-fallback" viewBox="0 0 640 520" aria-hidden="true">
     <defs>
       <linearGradient id="hero-panel" x1="0" x2="1" y1="0" y2="1">
-        <stop offset="0" stopColor="#1c2a3a" />
-        <stop offset="1" stopColor="#101721" />
+        <stop offset="0" stopColor="#1B1B1B" />
+        <stop offset="1" stopColor="#141414" />
       </linearGradient>
       <radialGradient id="hero-core">
-        <stop stopColor="#8be7ff" stopOpacity=".9" />
-        <stop offset="1" stopColor="#2979ff" stopOpacity="0" />
+        <stop stopColor="#F5F5F5" stopOpacity=".9" />
+        <stop offset="1" stopColor="#176BFF" stopOpacity="0" />
       </radialGradient>
       <filter id="hero-glow" x="-80%" y="-80%" width="260%" height="260%">
         <feGaussianBlur stdDeviation="9" />
       </filter>
     </defs>
-    <ellipse cx="320" cy="425" rx="202" ry="33" fill="#2875ff" opacity=".12" filter="url(#hero-glow)" />
-    <g fill="none" stroke="#5c8fff" strokeWidth="2" opacity=".65">
+    <ellipse cx="320" cy="425" rx="202" ry="33" fill="#176BFF" opacity=".1" filter="url(#hero-glow)" />
+    <g fill="none" stroke="#176BFF" strokeWidth="2" opacity=".5">
       <path d="M170 166 294 228 440 303" />
       <path d="M164 184 288 246 434 321" strokeDasharray="3 9" opacity=".55" />
     </g>
     <g>
-      <path d="m75 157 167-67 171 62-169 73z" fill="#25364a" stroke="#82a8ff" strokeOpacity=".7" />
-      <path d="m75 157 169 68v32L75 188z" fill="#111a24" stroke="#6385c7" strokeOpacity=".55" />
-      <path d="m244 225 169-73v32l-169 73z" fill="url(#hero-panel)" stroke="#6385c7" strokeOpacity=".55" />
-      <path d="m177 270 146-58 150 55-148 63z" fill="#1e3340" stroke="#82e6d3" strokeOpacity=".75" />
-      <path d="m177 270 148 60v32l-148-61z" fill="#111a20" stroke="#6bd8c5" strokeOpacity=".5" />
-      <path d="m325 330 148-63v32l-148 63z" fill="#14232a" stroke="#6bd8c5" strokeOpacity=".5" />
-      <path d="m247 369 117-47 120 44-119 52z" fill="#342b2b" stroke="#ff9b72" strokeOpacity=".8" />
-      <path d="m247 369 118 49v30l-118-48z" fill="#17191d" stroke="#e98a6d" strokeOpacity=".55" />
-      <path d="m365 418 119-52v30l-119 52z" fill="#211d20" stroke="#e98a6d" strokeOpacity=".55" />
+      <path d="m75 157 167-67 171 62-169 73z" fill="#1B1B1B" stroke="#3D82FF" strokeOpacity=".55" />
+      <path d="m75 157 169 68v32L75 188z" fill="#141414" stroke="#2A2A2A" strokeOpacity=".8" />
+      <path d="m244 225 169-73v32l-169 73z" fill="url(#hero-panel)" stroke="#2A2A2A" strokeOpacity=".8" />
+      <path d="m177 270 146-58 150 55-148 63z" fill="#1B1B1B" stroke="#3D82FF" strokeOpacity=".4" />
+      <path d="m177 270 148 60v32l-148-61z" fill="#141414" stroke="#2A2A2A" strokeOpacity=".8" />
+      <path d="m325 330 148-63v32l-148 63z" fill="#141414" stroke="#2A2A2A" strokeOpacity=".8" />
+      <path d="m247 369 117-47 120 44-119 52z" fill="#0D2B66" stroke="#176BFF" strokeOpacity=".55" />
+      <path d="m247 369 118 49v30l-118-48z" fill="#141414" stroke="#2A2A2A" strokeOpacity=".8" />
+      <path d="m365 418 119-52v30l-119 52z" fill="#141414" stroke="#2A2A2A" strokeOpacity=".8" />
     </g>
     <g fill="url(#hero-core)">
       <circle cx="244" cy="169" r="44" />
       <circle cx="325" cy="283" r="48" />
       <circle cx="365" cy="390" r="44" />
     </g>
-    <g fill="#a9d8ff">
+    <g fill="#3D82FF">
       <circle cx="244" cy="169" r="7" />
-      <circle cx="325" cy="283" r="8" fill="#8ef0dd" />
-      <circle cx="365" cy="390" r="7" fill="#ffb28e" />
+      <circle cx="325" cy="283" r="8" fill="#F5F5F5" />
+      <circle cx="365" cy="390" r="7" fill="#176BFF" />
       <circle cx="190" cy="116" r="3" />
       <circle cx="214" cy="126" r="3" />
       <circle cx="238" cy="136" r="3" />
@@ -57,9 +57,9 @@ function StaticModel({ stageIndex, onTokenPointerDown, onTokenPointerMove, onTok
       onPointerUp={onTokenPointerUp}
       onPointerCancel={onTokenPointerUp}
     >
-      <circle r="20" fill="#438dff" opacity=".22" filter="url(#hero-glow)" />
-      <circle r="10" fill="#94d5ff" fillOpacity=".28" stroke="#d7f2ff" strokeWidth="1.5" />
-      <circle r="4" fill="#effbff" />
+      <circle r="20" fill="#176BFF" opacity=".2" filter="url(#hero-glow)" />
+      <circle r="10" fill="#3D82FF" fillOpacity=".3" stroke="#F5F5F5" strokeWidth="1.5" />
+      <circle r="4" fill="#F5F5F5" />
     </g>
   </svg>;
 }
