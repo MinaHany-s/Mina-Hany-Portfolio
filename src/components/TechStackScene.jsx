@@ -64,6 +64,13 @@ function getMode(width) {
   return 'desktop';
 }
 
+// Viewport-relative density: narrow screens shrink badges, gaps, orbit
+// spacing and the core mark so nothing overlaps or clips. Viewports at or
+// above 700px keep the original desktop design untouched (density === 1).
+function getDensity(width) {
+  return Math.min(1, width / 700);
+}
+
 function getCandidateOffsets() {
   const offsets = [0];
   for (let step = 1; step <= 52; step += 1) {
@@ -73,13 +80,19 @@ function getCandidateOffsets() {
 }
 
 function layoutSkills(skills, width, height, mode) {
-  const settings = layouts[mode];
-  const visibleSkills =
-    mode === 'mobile'
-      ? skills.filter((skill) => skill.mobile)
-      : mode === 'tablet'
-        ? skills.filter((skill) => skill.tablet)
-        : skills;
+  const scale = getDensity(width);
+  const baseSettings = layouts[mode];
+  const settings = {
+    ...baseSettings,
+    centerSize: baseSettings.centerSize * scale,
+    gap: baseSettings.gap * scale,
+    drift: baseSettings.drift * scale,
+    repel: baseSettings.repel * scale,
+    edge: baseSettings.edge * scale,
+  };
+  // Every technology is laid out on every screen size; mobile/tablet
+  // flags never hide skills anymore.
+  const visibleSkills = skills;
   const occupied = [];
   const placements = [];
   const offsets = getCandidateOffsets();
@@ -92,7 +105,8 @@ function layoutSkills(skills, width, height, mode) {
 
     members.forEach((skill, index) => {
       const idealAngle = ring.phase + (Math.PI * 2 * index) / members.length;
-      const badgeRadius = (ring.size * 1.12) / 2;
+      const badgeSize = ring.size * scale;
+      const badgeRadius = (badgeSize * 1.12) / 2;
       const edgeSpace = badgeRadius + settings.drift + settings.repel + settings.edge;
       let placement;
 
@@ -131,13 +145,28 @@ function layoutSkills(skills, width, height, mode) {
         });
         if (overlaps) continue;
 
-        placement = { skill, ringName, ring, x, y, badgeRadius };
+        placement = { skill, ringName, ring, size: badgeSize, x, y, badgeRadius };
         break;
       }
 
       if (placement) {
         occupied.push(placement);
         placements.push(placement);
+      } else {
+        // Fall back to the ideal ring position so every technology
+        // remains visible even on narrow viewports.
+        const angle = idealAngle;
+        const fallback = {
+          skill,
+          ringName,
+          ring,
+          size: badgeSize,
+          x: width / 2 + Math.cos(angle) * radiusX,
+          y: height / 2 + Math.sin(angle) * radiusY,
+          badgeRadius,
+        };
+        occupied.push(fallback);
+        placements.push(fallback);
       }
     });
   }
@@ -366,7 +395,16 @@ function SceneContents({
   const projVec = useMemo(() => new Vector3(), []);
   const { camera, size, invalidate } = useThree();
   const mode = getMode(size.width);
-  const settings = layouts[mode];
+  const scale = getDensity(size.width);
+  const baseSettings = layouts[mode];
+  const settings = {
+    ...baseSettings,
+    centerSize: baseSettings.centerSize * scale,
+    gap: baseSettings.gap * scale,
+    drift: baseSettings.drift * scale,
+    repel: baseSettings.repel * scale,
+    edge: baseSettings.edge * scale,
+  };
 
   const layout = useMemo(
     () => layoutSkills(skills, size.width, size.height, mode),
@@ -401,7 +439,7 @@ function SceneContents({
       centerSize: settings.centerSize,
       placements: layout.placements.map((item) => ({
         skill: item.skill,
-        size: item.ring.size,
+        size: item.size,
       })),
     });
     invalidate();
@@ -485,7 +523,7 @@ function SceneContents({
             skill={item.skill}
             position={item.position}
             screenPosition={item.screenPosition}
-            size={item.ring.size}
+            size={item.size}
             worldPerPixel={item.worldPerPixel}
             pointer={pointerRef}
             canvasSize={size}
@@ -545,9 +583,10 @@ function SceneUnavailable({ onFailure }) {
 }
 
 export default function TechStackScene({ skills, pointerRef, reduceMotion, inView, onReady, onFailure }) {
-  const mode = getMode(typeof window === 'undefined' ? 1000 : window.innerWidth);
-  const settings = layouts[mode];
-  const [overlayData, setOverlayData] = useState({ centerSize: settings.centerSize, placements: [] });
+  const width = typeof window === 'undefined' ? 1000 : window.innerWidth;
+  const mode = getMode(width);
+  const centerSize = layouts[mode].centerSize * getDensity(width);
+  const [overlayData, setOverlayData] = useState({ centerSize, placements: [] });
   const centralOverlayRef = useRef(null);
   const badgeOverlayRefs = useRef({});
   const hoverMapRef = useRef({});
@@ -556,7 +595,7 @@ export default function TechStackScene({ skills, pointerRef, reduceMotion, inVie
     <div className="tech-scene">
       <Canvas
         className="tech-orbit-canvas"
-        camera={{ position: [0, 0, settings.cameraZ], fov: cameraFov, near: 0.1, far: 60 }}
+        camera={{ position: [0, 0, layouts[mode].cameraZ], fov: cameraFov, near: 0.1, far: 60 }}
         frameloop={!inView ? 'never' : reduceMotion ? 'demand' : 'always'}
         dpr={[1, 1.4]}
         gl={{ alpha: true, antialias: true, powerPreference: 'low-power' }}

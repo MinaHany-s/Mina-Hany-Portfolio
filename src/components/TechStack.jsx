@@ -22,24 +22,6 @@ class SceneErrorBoundary extends React.Component {
   }
 }
 
-const MOBILE_STACK_QUERY = '(max-width: 620px)';
-
-function useMobileStackLayout() {
-  const [isMobile, setIsMobile] = useState(() => (
-    typeof window !== 'undefined' && window.matchMedia(MOBILE_STACK_QUERY).matches
-  ));
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia(MOBILE_STACK_QUERY);
-    const updateLayout = () => setIsMobile(mediaQuery.matches);
-    mediaQuery.addEventListener('change', updateLayout);
-    updateLayout();
-    return () => mediaQuery.removeEventListener('change', updateLayout);
-  }, []);
-
-  return isMobile;
-}
-
 function useSceneVisibility(sectionRef, disabled) {
   const [hasEntered, setHasEntered] = useState(false);
   const [inView, setInView] = useState(false);
@@ -72,8 +54,7 @@ function useSceneVisibility(sectionRef, disabled) {
 export default function TechStack({ copy }) {
   const sectionRef = useRef(null);
   const pointerRef = useRef({ x: 0, y: 0, active: false });
-  const isMobile = useMobileStackLayout();
-  const { hasEntered, inView } = useSceneVisibility(sectionRef, isMobile);
+  const { hasEntered, inView } = useSceneVisibility(sectionRef, false);
   const reduceMotion = usePrefersReducedMotion();
   const [sceneReady, setSceneReady] = useState(false);
   const [sceneFailed, setSceneFailed] = useState(false);
@@ -98,35 +79,16 @@ export default function TechStack({ copy }) {
       <h2>{copy.title}</h2>
       <p>{copy.subtitle}</p>
     </header>
-    {isMobile ? <ul className="tech-stack-mobile-grid" aria-label={copy.title}>
-      {techStack.map((skill, index) => <React.Fragment key={skill.name}>
-        <li className="tech-stack-mobile-card">
-          <span
-            className="tech-stack-mobile-icon"
-            style={{ '--brand-color': skill.icon?.hex ? `#${skill.icon.hex}` : '#c4c9d0' }}
-            aria-hidden="true"
-          >
-            {skill.icon ? (
-              <svg viewBox="0 0 24 24" focusable="false">
-                <path d={skill.icon.path} />
-              </svg>
-            ) : (
-              <span>{skill.textIcon}</span>
-            )}
-          </span>
-          <span className="tech-stack-mobile-name">{skill.name}</span>
-        </li>
-        {index === Math.floor(techStack.length / 2) && <li className="tech-stack-mobile-mark" aria-hidden="true">
-          <img src="/assets/mina-hany-mark.svg" alt="" width="44" height="44" decoding="async" />
-        </li>}
-      </React.Fragment>)}
-    </ul> : <div
+    <div
       className={`tech-orbit-stage${sceneReady ? ' is-scene-ready' : ''}`}
       role="group"
       aria-label={copy.title}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
     >
+
+
+
       <TechStackFallback skills={techStack} />
       {hasEntered && !sceneFailed && !sceneReady && <div
         className="tech-orbit-loading"
@@ -150,10 +112,10 @@ export default function TechStack({ copy }) {
           />
         </Suspense>
       </SceneErrorBoundary>}
-    </div>}
-    {!isMobile && <ul className="tech-stack-accessible-list" aria-label={copy.title}>
+    </div>
+    <ul className="tech-stack-accessible-list" aria-label={copy.title}>
       {techStack.map((skill) => <li key={skill.name}>{skill.name}</li>)}
       <li>Git &amp; GitHub</li>
-    </ul>}
+    </ul>
   </section>;
 }

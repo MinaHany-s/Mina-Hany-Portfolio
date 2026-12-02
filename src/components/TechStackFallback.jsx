@@ -1,12 +1,10 @@
 import React from 'react';
 
 export default function TechStackFallback({ skills }) {
-  const fallbackSkills = skills.filter((skill) => skill.mobile).slice(0, 9);
-
   return (
     <div className="tech-orbit-fallback" aria-hidden="true">
-      {fallbackSkills.map((skill, index) => {
-        const angle = (Math.PI * 2 * index) / fallbackSkills.length - Math.PI / 2;
+      {skills.map((skill, index) => {
+        const angle = (Math.PI * 2 * index) / skills.length - Math.PI / 2;
         const iconColor = skill.icon?.hex ? `#${skill.icon.hex}` : '#c4c9d0';
 
         return (
