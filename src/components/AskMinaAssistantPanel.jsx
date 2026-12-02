@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ArrowUp, RotateCcw, Sparkles, X } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
+import usePrefersReducedMotion from '../hooks/usePrefersReducedMotion.js';
 
 const ALLOWED_LINKS = new Set([
   'https://github.com/MinaHany-s',
@@ -55,7 +55,7 @@ export default function AskMinaAssistantPanel({ copy, language, open, onClose })
   const closeButtonRef = useRef(null);
   const messagesRef = useRef(null);
   const endRef = useRef(null);
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = usePrefersReducedMotion();
   const isRtl = language === 'ar';
 
   useEffect(() => {
@@ -166,17 +166,14 @@ export default function AskMinaAssistantPanel({ copy, language, open, onClose })
     ? copy.suggestedQuestions
     : copy.followUps[followUpTopic] || [];
 
-  return <AnimatePresence>
-    {open && <motion.aside
+  if (!open) return null;
+
+  return <aside
       className="ask-mina-panel"
       role="dialog"
       aria-label={copy.description}
       aria-modal="false"
       dir={isRtl ? 'rtl' : 'ltr'}
-      initial={reduceMotion ? false : { opacity: 0, y: 18, scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={reduceMotion ? undefined : { opacity: 0, y: 12, scale: 0.985 }}
-      transition={{ duration: reduceMotion ? 0 : 0.22, ease: 'easeOut' }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.preventDefault();
@@ -260,6 +257,5 @@ export default function AskMinaAssistantPanel({ copy, language, open, onClose })
         </button>
       </form>
       <p className="ask-mina-footnote">{copy.note}</p>
-    </motion.aside>}
-  </AnimatePresence>;
+    </aside>;
 }

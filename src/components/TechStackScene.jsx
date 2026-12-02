@@ -1,7 +1,13 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Html, Line } from '@react-three/drei';
-import { MathUtils } from 'three';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  CylinderGeometry,
+  MathUtils,
+  MeshStandardMaterial,
+  Vector3,
+} from 'three';
 
 const layouts = {
   desktop: {
@@ -166,7 +172,7 @@ function layoutSkills(skills, width, height, mode) {
 
 function StarField({ width, height, cameraZ, reduceMotion }) {
   const pointsRef = useRef();
-  const positions = useMemo(() => {
+  const geometry = useMemo(() => {
     const count = 88;
     const depth = -2.2;
     const scale = worldPerPixel(cameraZ, depth, height);
@@ -178,8 +184,12 @@ function StarField({ width, height, cameraZ, reduceMotion }) {
       values[index * 3 + 2] = depth;
     }
 
-    return values;
+    const geom = new BufferGeometry();
+    geom.setAttribute('position', new BufferAttribute(values, 3));
+    return geom;
   }, [cameraZ, height, width]);
+
+  useEffect(() => () => geometry.dispose(), [geometry]);
 
   useFrame(({ clock }) => {
     if (pointsRef.current && !reduceMotion) {
@@ -188,10 +198,7 @@ function StarField({ width, height, cameraZ, reduceMotion }) {
   });
 
   return (
-    <points ref={pointsRef} frustumCulled={false}>
-      <bufferGeometry>
-        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
-      </bufferGeometry>
+    <points ref={pointsRef} geometry={geometry} frustumCulled={false}>
       <pointsMaterial
         color="#A1A1AA"
         size={1.15}
@@ -205,38 +212,48 @@ function StarField({ width, height, cameraZ, reduceMotion }) {
 }
 
 function OrbitRing({ x, y, z }) {
-  const points = useMemo(
-    () =>
-      Array.from({ length: 129 }, (_, index) => {
-        const angle = (index / 128) * Math.PI * 2;
-        return [Math.cos(angle) * x, Math.sin(angle) * y, z];
-      }),
-    [x, y, z],
-  );
+  const lineRef = useRef();
+  const geometry = useMemo(() => {
+    const segments = 96;
+    const values = new Float32Array(segments * 3);
+    for (let index = 0; index < segments; index += 1) {
+      const angle = (index / segments) * Math.PI * 2;
+      values[index * 3] = Math.cos(angle) * x;
+      values[index * 3 + 1] = Math.sin(angle) * y;
+      values[index * 3 + 2] = z;
+    }
+    const geom = new BufferGeometry();
+    geom.setAttribute('position', new BufferAttribute(values, 3));
+    return geom;
+  }, [x, y, z]);
+
+  useEffect(() => {
+    lineRef.current?.computeLineDistances();
+    return () => geometry.dispose();
+  }, [geometry]);
 
   return (
-    <Line
-      points={points}
-      color="#71717A"
-      lineWidth={0.7}
-      dashed
-      dashSize={0.07}
-      gapSize={0.055}
-      transparent
-      opacity={0.2}
-    />
+    <lineLoop ref={lineRef} geometry={geometry}>
+      <lineDashedMaterial
+        color="#71717A"
+        dashSize={0.07}
+        gapSize={0.055}
+        transparent
+        opacity={0.22}
+      />
+    </lineLoop>
   );
 }
 
-function CentralMark({ size, cameraZ, canvasHeight }) {
+function CentralMark({ size, cameraZ, canvasHeight, centralGroupRef }) {
   const depth = 0.72;
   const scale = worldPerPixel(cameraZ, depth, canvasHeight);
   const diameter = size * scale;
 
   return (
-    <group position={[0, 0, depth]}>
+    <group ref={centralGroupRef} position={[0, 0, depth]}>
       <mesh>
-        <sphereGeometry args={[diameter / 2, 32, 32]} />
+        <sphereGeometry args={[diameter / 2, 24, 24]} />
         <meshStandardMaterial
           color="#1B1B1B"
           metalness={0.74}
@@ -245,14 +262,6 @@ function CentralMark({ size, cameraZ, canvasHeight }) {
           emissiveIntensity={0.28}
         />
       </mesh>
-      <Html center zIndexRange={[20, 0]}>
-        <div className="tech-orbit-core" style={{ '--core-size': `${size}px` }}>
-          <span className="tech-orbit-core-mark" aria-hidden="true">
-            M
-          </span>
-          <span className="tech-orbit-core-label">STACK</span>
-        </div>
-      </Html>
     </group>
   );
 }
@@ -267,13 +276,21 @@ function TechBadge({
   canvasSize,
   settings,
   reduceMotion,
+  groupRefs,
+  hoverMapRef,
+  sharedGeometry,
+  bodyMaterial,
+  rimMaterial,
 }) {
   const groupRef = useRef();
-  const hoverRef = useRef(false);
   const depthRef = useRef(position[2]);
-  const iconColor = skill.icon?.hex ? `#${skill.icon.hex}` : '#A1A1AA';
   const radius = (size * pixelScale) / 2;
   const thickness = Math.max(pixelScale * 5, 0.025);
+
+  useEffect(() => {
+    groupRefs.current[skill.name] = groupRef.current;
+    return () => { delete groupRefs.current[skill.name]; };
+  }, [groupRefs, skill.name]);
 
   useFrame(({ clock }, delta) => {
     if (!groupRef.current) return;
@@ -300,8 +317,8 @@ function TechBadge({
       }
     }
 
-    const targetDepth =
-      position[2] + (!reduceMotion && hoverRef.current ? 0.035 : 0);
+    const hovered = Boolean(hoverMapRef.current[skill.name]);
+    const targetDepth = position[2] + (!reduceMotion && hovered ? 0.035 : 0);
     depthRef.current = MathUtils.damp(depthRef.current, targetDepth, 8, delta);
     groupRef.current.position.set(
       position[0] + (floatX + repelX) * pixelScale,
@@ -316,62 +333,19 @@ function TechBadge({
 
   return (
     <group ref={groupRef} position={position}>
-      <mesh rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[radius, radius, thickness, 40]} />
-        <meshStandardMaterial
-          color="#1B1B1B"
-          metalness={0.68}
-          roughness={0.32}
-          emissive="#0D2B66"
-          emissiveIntensity={0.2}
-        />
-      </mesh>
-      <mesh position={[0, 0, thickness * 0.45]} rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[radius * 0.9, radius * 0.9, thickness * 0.18, 40]} />
-        <meshStandardMaterial
-          color="#2A2A2A"
-          metalness={0.55}
-          roughness={0.42}
-          transparent
-          opacity={0.5}
-        />
-      </mesh>
-      <Html center zIndexRange={[18, 0]}>
-        <button
-          className="tech-orb-button"
-          type="button"
-          aria-label={skill.name}
-          title={skill.name}
-          style={{
-            '--orb-size': `${size}px`,
-            '--brand-color': iconColor,
-            '--orb-index': skill.name.length,
-          }}
-          onPointerEnter={() => {
-            hoverRef.current = true;
-          }}
-          onPointerLeave={() => {
-            hoverRef.current = false;
-          }}
-          onFocus={() => {
-            hoverRef.current = true;
-          }}
-          onBlur={() => {
-            hoverRef.current = false;
-          }}
-        >
-          <span className="tech-orb-icon" aria-hidden="true">
-            {skill.icon ? (
-              <svg viewBox="0 0 24 24" role="presentation">
-                <path d={skill.icon.path} />
-              </svg>
-            ) : (
-              <span className="tech-orb-text-icon">{skill.textIcon}</span>
-            )}
-          </span>
-          <span className="tech-orb-name">{skill.name}</span>
-        </button>
-      </Html>
+      <mesh
+        geometry={sharedGeometry}
+        material={bodyMaterial}
+        rotation={[Math.PI / 2, 0, 0]}
+        scale={[radius, thickness, radius]}
+      />
+      <mesh
+        geometry={sharedGeometry}
+        material={rimMaterial}
+        position={[0, 0, thickness * 0.45]}
+        rotation={[Math.PI / 2, 0, 0]}
+        scale={[radius * 0.9, thickness * 0.18, radius * 0.9]}
+      />
     </group>
   );
 }
@@ -380,15 +354,58 @@ function SceneContents({
   skills,
   pointerRef,
   reduceMotion,
+  onLayoutChange,
+  centralOverlayRef,
+  badgeOverlayRefs,
+  hoverMapRef,
 }) {
   const rootRef = useRef();
-  const { camera, size } = useThree();
+  const centralGroupRef = useRef();
+  const badgeGroupRefs = useRef({});
+  const posCacheRef = useRef({});
+  const projVec = useMemo(() => new Vector3(), []);
+  const { camera, size, invalidate } = useThree();
   const mode = getMode(size.width);
   const settings = layouts[mode];
+
   const layout = useMemo(
     () => layoutSkills(skills, size.width, size.height, mode),
     [mode, size.height, size.width, skills],
   );
+
+  // Share 1 geometry + 2 materials across all 25 badges
+  const sharedGeometry = useMemo(() => new CylinderGeometry(1, 1, 1, 28), []);
+  const bodyMaterial = useMemo(() => new MeshStandardMaterial({
+    color: '#1B1B1B',
+    metalness: 0.68,
+    roughness: 0.32,
+    emissive: '#0D2B66',
+    emissiveIntensity: 0.2,
+  }), []);
+  const rimMaterial = useMemo(() => new MeshStandardMaterial({
+    color: '#2A2A2A',
+    metalness: 0.55,
+    roughness: 0.42,
+    transparent: true,
+    opacity: 0.5,
+  }), []);
+
+  useEffect(() => () => {
+    sharedGeometry.dispose();
+    bodyMaterial.dispose();
+    rimMaterial.dispose();
+  }, [sharedGeometry, bodyMaterial, rimMaterial]);
+
+  useEffect(() => {
+    onLayoutChange({
+      centerSize: settings.centerSize,
+      placements: layout.placements.map((item) => ({
+        skill: item.skill,
+        size: item.ring.size,
+      })),
+    });
+    invalidate();
+  }, [layout.placements, onLayoutChange, settings.centerSize, invalidate]);
 
   useFrame((_, delta) => {
     const motion = reduceMotion || !pointerRef.current.active ? 0 : 1;
@@ -400,6 +417,7 @@ function SceneContents({
     camera.position.y = MathUtils.damp(camera.position.y, targetY, 2.4, delta);
     camera.position.z = settings.cameraZ;
     camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
 
     if (rootRef.current) {
       rootRef.current.rotation.y = MathUtils.damp(
@@ -414,6 +432,25 @@ function SceneContents({
         2.2,
         delta,
       );
+      rootRef.current.updateMatrixWorld(true);
+    }
+
+    const projectNode = (key, group, el) => {
+      if (!group || !el) return;
+      projVec.setFromMatrixPosition(group.matrixWorld).project(camera);
+      const x = (projVec.x * 0.5 + 0.5) * size.width;
+      const y = (-projVec.y * 0.5 + 0.5) * size.height;
+      const prev = posCacheRef.current[key];
+      if (!prev || Math.abs(prev.x - x) > 0.25 || Math.abs(prev.y - y) > 0.25) {
+        el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+        posCacheRef.current[key] = { x, y };
+      }
+    };
+
+    projectNode('__center__', centralGroupRef.current, centralOverlayRef.current);
+    for (let i = 0; i < layout.placements.length; i += 1) {
+      const name = layout.placements[i].skill.name;
+      projectNode(name, badgeGroupRefs.current[name], badgeOverlayRefs.current[name]);
     }
   });
 
@@ -440,6 +477,7 @@ function SceneContents({
           size={centerSize}
           cameraZ={settings.cameraZ}
           canvasHeight={size.height}
+          centralGroupRef={centralGroupRef}
         />
         {layout.placements.map((item) => (
           <TechBadge
@@ -453,11 +491,16 @@ function SceneContents({
             canvasSize={size}
             settings={settings}
             reduceMotion={reduceMotion}
+            groupRefs={badgeGroupRefs}
+            hoverMapRef={hoverMapRef}
+            sharedGeometry={sharedGeometry}
+            bodyMaterial={bodyMaterial}
+            rimMaterial={rimMaterial}
           />
         ))}
       </group>
       <mesh position={[0, 0, centerDepth - 0.12]}>
-        <sphereGeometry args={[centerSize * centerScale * 0.62, 24, 24]} />
+        <sphereGeometry args={[centerSize * centerScale * 0.62, 20, 20]} />
         <meshBasicMaterial color="#F5F5F5" transparent opacity={0.018} />
       </mesh>
     </>
@@ -504,13 +547,17 @@ function SceneUnavailable({ onFailure }) {
 export default function TechStackScene({ skills, pointerRef, reduceMotion, inView, onReady, onFailure }) {
   const mode = getMode(typeof window === 'undefined' ? 1000 : window.innerWidth);
   const settings = layouts[mode];
+  const [overlayData, setOverlayData] = useState({ centerSize: settings.centerSize, placements: [] });
+  const centralOverlayRef = useRef(null);
+  const badgeOverlayRefs = useRef({});
+  const hoverMapRef = useRef({});
 
   return (
     <div className="tech-scene">
       <Canvas
         className="tech-orbit-canvas"
         camera={{ position: [0, 0, settings.cameraZ], fov: cameraFov, near: 0.1, far: 60 }}
-        frameloop={inView && !reduceMotion ? 'always' : 'demand'}
+        frameloop={!inView ? 'never' : reduceMotion ? 'demand' : 'always'}
         dpr={[1, 1.4]}
         gl={{ alpha: true, antialias: true, powerPreference: 'low-power' }}
         fallback={<SceneUnavailable onFailure={onFailure} />}
@@ -523,8 +570,59 @@ export default function TechStackScene({ skills, pointerRef, reduceMotion, inVie
           skills={skills}
           pointerRef={pointerRef}
           reduceMotion={reduceMotion}
+          onLayoutChange={setOverlayData}
+          centralOverlayRef={centralOverlayRef}
+          badgeOverlayRefs={badgeOverlayRefs}
+          hoverMapRef={hoverMapRef}
         />
       </Canvas>
+      <div className="tech-orbit-overlays">
+        <div
+          ref={centralOverlayRef}
+          className="tech-orbit-core tech-orbit-overlay-item"
+          style={{ '--core-size': `${overlayData.centerSize}px` }}
+        >
+          <span className="tech-orbit-core-mark" aria-hidden="true">M</span>
+          <span className="tech-orbit-core-label">STACK</span>
+        </div>
+        {overlayData.placements.map(({ skill, size }) => {
+          const iconColor = skill.icon?.hex ? `#${skill.icon.hex}` : '#A1A1AA';
+          return (
+            <div
+              key={skill.name}
+              ref={(el) => { badgeOverlayRefs.current[skill.name] = el; }}
+              className="tech-orbit-overlay-item"
+            >
+              <button
+                className="tech-orb-button"
+                type="button"
+                aria-label={skill.name}
+                title={skill.name}
+                style={{
+                  '--orb-size': `${size}px`,
+                  '--brand-color': iconColor,
+                  '--orb-index': skill.name.length,
+                }}
+                onPointerEnter={() => { hoverMapRef.current[skill.name] = true; }}
+                onPointerLeave={() => { hoverMapRef.current[skill.name] = false; }}
+                onFocus={() => { hoverMapRef.current[skill.name] = true; }}
+                onBlur={() => { hoverMapRef.current[skill.name] = false; }}
+              >
+                <span className="tech-orb-icon" aria-hidden="true">
+                  {skill.icon ? (
+                    <svg viewBox="0 0 24 24" role="presentation">
+                      <path d={skill.icon.path} />
+                    </svg>
+                  ) : (
+                    <span className="tech-orb-text-icon">{skill.textIcon}</span>
+                  )}
+                </span>
+                <span className="tech-orb-name">{skill.name}</span>
+              </button>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

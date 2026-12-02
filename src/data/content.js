@@ -10,8 +10,8 @@ export const projects = [
     id: 'notely',
     name: 'NOTELY',
     stack: ['React', 'Node.js', 'Express.js', 'MongoDB'],
-    desktopImage: '/assets/projects/notely-signin-desktop.png',
-    mobileImage: '/assets/projects/notely-signin-mobile.png',
+    desktopImage: '/assets/projects/notely-signin-desktop.webp',
+    mobileImage: '/assets/projects/notely-signin-mobile.webp',
     live: 'https://notelyy-drab.vercel.app/',
     api: 'https://notely-five-pied.vercel.app/',
     repositories: [
@@ -34,8 +34,8 @@ export const projects = [
     id: 'quiz-app',
     name: 'QUIZ APP',
     stack: ['React', 'TypeScript', 'Open Trivia DB'],
-    desktopImage: '/assets/projects/quiz-setup-desktop.png',
-    mobileImage: '/assets/projects/quiz-setup-mobile.png',
+    desktopImage: '/assets/projects/quiz-setup-desktop.webp',
+    mobileImage: '/assets/projects/quiz-setup-mobile.webp',
     live: 'https://quiz-app-phi-one.vercel.app/',
     repositories: [
       { kind: 'source', url: 'https://github.com/MinaHany-s/Quiz-app' },
@@ -44,11 +44,11 @@ export const projects = [
 ];
 
 export const competitivePhotos = [
-  { src: '/assets/ECPCpics/main.jpg', width: 1320, height: 890 },
-  { src: '/assets/ECPCpics/pic1.jpg', width: 1080, height: 720 },
-  { src: '/assets/ECPCpics/pic2.jpg', width: 960, height: 1280 },
-  { src: '/assets/ECPCpics/pic3.jpg', width: 1280, height: 960 },
-  { src: '/assets/ECPCpics/pic4.jpg', width: 1080, height: 720 },
+  { src: '/assets/ECPCpics/main.webp', thumbSrc: '/assets/ECPCpics/main-640.webp', thumbWidth: 640, width: 1100, height: 742 },
+  { src: '/assets/ECPCpics/pic1.webp', thumbSrc: '/assets/ECPCpics/pic1-480.webp', thumbWidth: 480, width: 1080, height: 720 },
+  { src: '/assets/ECPCpics/pic2.webp', thumbSrc: '/assets/ECPCpics/pic2-480.webp', thumbWidth: 480, width: 860, height: 1147 },
+  { src: '/assets/ECPCpics/pic3.webp', thumbSrc: '/assets/ECPCpics/pic3-480.webp', thumbWidth: 480, width: 1100, height: 825 },
+  { src: '/assets/ECPCpics/pic4.webp', thumbSrc: '/assets/ECPCpics/pic4-480.webp', thumbWidth: 480, width: 1080, height: 720 },
 ];
 
 export const stackGroups = [

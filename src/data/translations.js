@@ -154,8 +154,8 @@ export const translations = {
   },
   ar: {
     meta: {
-      title: 'مينا هاني — مطوّرة Full-Stack بتركيز على الـ Backend',
-      description: 'مينا هاني، مطوّرة Full-Stack مهتمة بالـ Backend، وبتبني تطبيقات ويب وواجهات API وأنظمة مصادقة آمنة.',
+      title: 'مينا هاني — مطوّر Full-Stack بتركيز على الـ Backend',
+      description: 'مينا هاني، مطوّر Full-Stack مهتم بالـ Backend، وبيبني تطبيقات ويب وواجهات API وأنظمة مصادقة آمنة.',
       imageAlt: 'شاشة تسجيل الدخول في NOTELY',
     },
     language: 'اللغة',
@@ -169,7 +169,7 @@ export const translations = {
     ],
     hero: {
       title: 'أهلًا، أنا مينا هاني.',
-      role: 'مطوّرة Full-Stack بتركيز على الـ Backend',
+      role: 'مطوّر Full-Stack بتركيز على الـ Backend',
       intro: 'ببني تطبيقات ويب من واجهات React لحد الـ APIs اللي بتشغّلها.',
       work: 'مشاريعي',
       contact: 'تواصل معي',
@@ -177,7 +177,7 @@ export const translations = {
     },
     about: {
       title: 'عنّي',
-      paragraph: 'مقيمة في مصر، ومطوّرة Full-Stack مهتمة بأنظمة الـ Backend والـ APIs والمصادقة. بطوّر نفسي لهندسة الـ Backend من خلال مشاريع عملية.',
+      paragraph: 'مقيم في مصر، ومطوّر Full-Stack مهتم بأنظمة الـ Backend والـ APIs والمصادقة. بطوّر نفسي لهندسة الـ Backend من خلال مشاريع عملية.',
     },
     stack: {
       title: 'التقنيات',
@@ -227,7 +227,7 @@ export const translations = {
     competitive: {
       title: 'Competitive Programming',
       description: 'شاركت في مسابقات ECPC؛ وحل المسائل الخوارزمية ضمن فريق ساعدني أطور التفكير التحليلي والتعاون.',
-      galleryLabel: 'صور من مسابقات ECPC التي شاركت بها مينا',
+      galleryLabel: 'صور من مسابقات ECPC التي شارك بها مينا',
       photoLabels: ['ECPC First Solve', 'في محطة البرمجة', 'في المسابقة', 'صورة مع الفريق', 'بنحل المسائل سوا'],
       photoAlts: [
         'جرافيك من ECPC بعنوان First Solve، فيه صورة لمجموعة من المشاركين وشعارات المسابقة.',

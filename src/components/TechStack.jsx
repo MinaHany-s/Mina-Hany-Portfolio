@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { useReducedMotion } from 'motion/react';
+import usePrefersReducedMotion from '../hooks/usePrefersReducedMotion.js';
 import { techStack } from '../data/techStack.js';
 import TechStackFallback from './TechStackFallback.jsx';
 
@@ -22,28 +22,36 @@ class SceneErrorBoundary extends React.Component {
   }
 }
 
-function useSceneVisibility(sectionRef) {
+const MOBILE_STACK_QUERY = '(max-width: 620px)';
+
+function useMobileStackLayout() {
+  const [isMobile, setIsMobile] = useState(() => (
+    typeof window !== 'undefined' && window.matchMedia(MOBILE_STACK_QUERY).matches
+  ));
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia(MOBILE_STACK_QUERY);
+    const updateLayout = () => setIsMobile(mediaQuery.matches);
+    mediaQuery.addEventListener('change', updateLayout);
+    updateLayout();
+    return () => mediaQuery.removeEventListener('change', updateLayout);
+  }, []);
+
+  return isMobile;
+}
+
+function useSceneVisibility(sectionRef, disabled) {
   const [hasEntered, setHasEntered] = useState(false);
   const [inView, setInView] = useState(false);
 
   useEffect(() => {
     const section = sectionRef.current;
-    if (!section || !('IntersectionObserver' in window)) return undefined;
-
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      observer.disconnect();
-      import('./TechStackScene.jsx').catch((error) => {
-        console.error('The Tech Stack 3D scene could not be preloaded.', error);
-      });
-    }, { rootMargin: '400px 0px' });
-    observer.observe(section);
-    return () => observer.disconnect();
-  }, [sectionRef]);
-
-  useEffect(() => {
-    const section = sectionRef.current;
     if (!section) return undefined;
+    if (disabled) {
+      setHasEntered(false);
+      setInView(false);
+      return undefined;
+    }
     if (!('IntersectionObserver' in window)) {
       setHasEntered(true);
       setInView(true);
@@ -53,10 +61,10 @@ function useSceneVisibility(sectionRef) {
     const observer = new IntersectionObserver(([entry]) => {
       setInView(entry.isIntersecting);
       if (entry.isIntersecting) setHasEntered(true);
-    }, { rootMargin: '180px 0px' });
+    }, { rootMargin: '200px 0px' });
     observer.observe(section);
     return () => observer.disconnect();
-  }, [sectionRef]);
+  }, [disabled, sectionRef]);
 
   return { hasEntered, inView };
 }
@@ -64,8 +72,9 @@ function useSceneVisibility(sectionRef) {
 export default function TechStack({ copy }) {
   const sectionRef = useRef(null);
   const pointerRef = useRef({ x: 0, y: 0, active: false });
-  const { hasEntered, inView } = useSceneVisibility(sectionRef);
-  const reduceMotion = useReducedMotion();
+  const isMobile = useMobileStackLayout();
+  const { hasEntered, inView } = useSceneVisibility(sectionRef, isMobile);
+  const reduceMotion = usePrefersReducedMotion();
   const [sceneReady, setSceneReady] = useState(false);
   const [sceneFailed, setSceneFailed] = useState(false);
 
@@ -89,7 +98,29 @@ export default function TechStack({ copy }) {
       <h2>{copy.title}</h2>
       <p>{copy.subtitle}</p>
     </header>
-    <div
+    {isMobile ? <ul className="tech-stack-mobile-grid" aria-label={copy.title}>
+      {techStack.map((skill, index) => <React.Fragment key={skill.name}>
+        <li className="tech-stack-mobile-card">
+          <span
+            className="tech-stack-mobile-icon"
+            style={{ '--brand-color': skill.icon?.hex ? `#${skill.icon.hex}` : '#c4c9d0' }}
+            aria-hidden="true"
+          >
+            {skill.icon ? (
+              <svg viewBox="0 0 24 24" focusable="false">
+                <path d={skill.icon.path} />
+              </svg>
+            ) : (
+              <span>{skill.textIcon}</span>
+            )}
+          </span>
+          <span className="tech-stack-mobile-name">{skill.name}</span>
+        </li>
+        {index === Math.floor(techStack.length / 2) && <li className="tech-stack-mobile-mark" aria-hidden="true">
+          <img src="/assets/mina-hany-mark.svg" alt="" width="44" height="44" decoding="async" />
+        </li>}
+      </React.Fragment>)}
+    </ul> : <div
       className={`tech-orbit-stage${sceneReady ? ' is-scene-ready' : ''}`}
       role="group"
       aria-label={copy.title}
@@ -97,11 +128,10 @@ export default function TechStack({ copy }) {
       onPointerLeave={handlePointerLeave}
     >
       <TechStackFallback skills={techStack} />
-      {hasEntered && !sceneFailed && <div
-        className={`tech-orbit-loading${sceneReady ? ' is-done' : ''}`}
+      {hasEntered && !sceneFailed && !sceneReady && <div
+        className="tech-orbit-loading"
         role="status"
         aria-live="polite"
-        aria-hidden={sceneReady}
       >
         <span className="tech-orbit-loading-ring" aria-hidden="true" />
         <span className="tech-orbit-loading-ring is-inner" aria-hidden="true" />
@@ -120,10 +150,10 @@ export default function TechStack({ copy }) {
           />
         </Suspense>
       </SceneErrorBoundary>}
-    </div>
-    <ul className="tech-stack-accessible-list" aria-label={copy.title}>
+    </div>}
+    {!isMobile && <ul className="tech-stack-accessible-list" aria-label={copy.title}>
       {techStack.map((skill) => <li key={skill.name}>{skill.name}</li>)}
       <li>Git &amp; GitHub</li>
-    </ul>
+    </ul>}
   </section>;
 }

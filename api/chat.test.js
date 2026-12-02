@@ -97,6 +97,7 @@ test('preserves Arabic conversation content and provides Arabic response languag
   assert.equal(request.contents[0].parts[0].text, 'إزاي أتواصل مع مينا؟');
   assert.match(request.config.systemInstruction, /latest visitor message is primarily in Arabic/);
   assert.match(request.config.systemInstruction, /For Arabic, use Arabic script/);
+  assert.match(request.config.systemInstruction, /masculine Arabic grammar/);
   assert.match(englishRequest.config.systemInstruction, /latest visitor message is primarily in English/);
   assert.match(englishRequest.config.systemInstruction, /interface language is Arabic/);
 });
@@ -300,6 +301,9 @@ test('uses a shared fallback bucket when IP information is missing or invalid', 
 test('keeps portfolio grounding, identity, bilingual, and honesty rules in server instructions', () => {
   assert.match(assistantInstructions, /You are Ask Mina AI/);
   assert.match(assistantInstructions, /Never claim to be Mina/);
+  assert.match(assistantInstructions, /Mina Hany is male/);
+  assert.match(assistantInstructions, /masculine Arabic grammar/);
+  assert.match(assistantInstructions, /"gender":"Male"/);
   assert.match(assistantInstructions, /Answer the visitor's actual question directly/);
   assert.match(assistantInstructions, /English or Arabic/);
   assert.match(assistantInstructions, /not currently listed in the portfolio/);

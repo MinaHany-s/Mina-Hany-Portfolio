@@ -15,13 +15,9 @@
   "dependencies": {
     "@formspree/react": "^3.0.0",
     "@google/genai": "^3.6.1",
-    "@react-three/drei": "^9.122.0",
     "@react-three/fiber": "^8.18.0",
     "autoprefixer": "^10.4.20",
-    "gsap": "^3.12.5",
-    "image-to-mosaic": "^1.0.0",
     "lucide-react": "^0.468.0",
-    "motion": "^14.14.0",
     "postcss": "^8.4.49",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

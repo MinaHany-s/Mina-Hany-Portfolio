@@ -82,6 +82,8 @@ export default function PixelRevealImage({
     };
 
     let initialized = false;
+    let lastColumns = 0;
+    let lastRows = 0;
     const resize = () => {
       if (!image.complete || !image.naturalWidth) return;
       const bounds = frame.getBoundingClientRect();
@@ -89,6 +91,9 @@ export default function PixelRevealImage({
 
       const columns = Math.max(1, Math.ceil(bounds.width / PIXEL_SIZE));
       const rows = Math.max(1, Math.ceil(bounds.height / PIXEL_SIZE));
+      if (columns === lastColumns && rows === lastRows && basePixels) return;
+      lastColumns = columns;
+      lastRows = rows;
       canvas.width = columns;
       canvas.height = rows;
       context.imageSmoothingEnabled = true;
@@ -146,6 +151,8 @@ export default function PixelRevealImage({
         <img
           ref={imageRef}
           src={photo.src}
+          srcSet={photo.thumbSrc ? `${photo.thumbSrc} ${photo.thumbWidth}w, ${photo.src} ${photo.width}w` : undefined}
+          sizes={photo.thumbSrc ? '(max-width: 700px) 46vw, (max-width: 960px) 45vw, 24vw' : undefined}
           width={photo.width}
           height={photo.height}
           loading="lazy"

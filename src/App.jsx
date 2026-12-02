@@ -1,44 +1,46 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   Github,
   Linkedin,
-  LoaderCircle,
   Mail,
   Menu,
   X,
 } from 'lucide-react';
-import { ValidationError, useForm } from '@formspree/react';
 import { competitivePhotos, profile, projects } from './data/content.js';
 import { translations } from './data/translations.js';
+import usePrefersReducedMotion from './hooks/usePrefersReducedMotion.js';
 import HeroPortrait from './components/HeroPortrait.jsx';
 import PixelRevealImage from './components/PixelRevealImage.jsx';
 import ProjectsGallery from './components/ProjectsGallery.jsx';
 import TechStack from './components/TechStack.jsx';
 import AskMinaAssistant from './components/AskMinaAssistant.jsx';
 
-function useMotion() {
+const ContactForm = lazy(() => import('./components/ContactForm.jsx'));
+
+function useRevealObserver() {
   useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
-    let context;
-    let cancelled = false;
-    import('gsap').then(({ gsap }) => import('gsap/ScrollTrigger').then(({ ScrollTrigger }) => {
-      if (cancelled) return;
-      gsap.registerPlugin(ScrollTrigger);
-      context = gsap.context(() => {
-        gsap.utils.toArray('[data-reveal]').forEach((element) => gsap.fromTo(element,
-          { y: 18, autoAlpha: 0.6 },
-          { y: 0, autoAlpha: 1, duration: 0.65, ease: 'power2.out', scrollTrigger: { trigger: element, start: 'top 90%', once: true } },
-        ));
-      });
-    }));
-    return () => {
-      cancelled = true;
-      context?.revert();
-    };
+    const elements = [...document.querySelectorAll('[data-reveal]')];
+    if (!elements.length) return undefined;
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) {
+      elements.forEach((el) => el.classList.add('is-revealed'));
+      return undefined;
+    }
+
+    const observer = new IntersectionObserver((entries) => {
+      for (let i = 0; i < entries.length; i += 1) {
+        const entry = entries[i];
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add('is-revealed');
+        observer.unobserve(entry.target);
+      }
+    }, { rootMargin: '0px 0px -10% 0px', threshold: 0.01 });
+
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
   }, []);
 }
 
@@ -60,13 +62,26 @@ function Navigation({ language, setLanguage, copy, name }) {
   const [active, setActive] = useState('home');
 
   useEffect(() => {
+    const sections = [...document.querySelectorAll('main section[id]')];
+    const navEl = document.querySelector('.site-nav');
+    if (!sections.length) return undefined;
+
     const update = () => {
-      const sections = [...document.querySelectorAll('main section[id]')];
-      const navBottom = document.querySelector('.site-nav')?.getBoundingClientRect().bottom || 72;
+      const navBottom = navEl ? navEl.getBoundingClientRect().bottom : 72;
       const atBottom = Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight - 2;
-      const current = (atBottom ? sections.at(-1) : sections.filter((section) => section.getBoundingClientRect().top <= navBottom + 48).at(-1)) || sections[0];
-      if (current) setActive((previous) => previous === current.id ? previous : current.id);
+      let current = sections[0];
+      if (atBottom) {
+        current = sections[sections.length - 1];
+      } else {
+        for (let i = 0; i < sections.length; i += 1) {
+          if (sections[i].getBoundingClientRect().top <= navBottom + 48) {
+            current = sections[i];
+          }
+        }
+      }
+      if (current) setActive((previous) => (previous === current.id ? previous : current.id));
     };
+
     let frame = 0;
     const onScroll = () => {
       if (frame) return;
@@ -76,7 +91,7 @@ function Navigation({ language, setLanguage, copy, name }) {
       });
     };
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
+    window.addEventListener('resize', onScroll, { passive: true });
     update();
     return () => {
       cancelAnimationFrame(frame);
@@ -87,7 +102,7 @@ function Navigation({ language, setLanguage, copy, name }) {
 
   return <header className="site-nav">
     <a href="#home" className="wordmark" aria-label={`${name}, ${copy.nav[0][1]}`} onClick={() => setOpen(false)}>
-      <img src="/assets/mina-hany-mark.svg" alt="" />
+      <img src="/assets/mina-hany-mark.svg" alt="" width="34" height="34" decoding="async" />
       <span className="wordmark-label">MINA HANY</span>
     </a>
     <nav id="primary-navigation" aria-label={copy.controls.navigation} className={open ? 'nav-list nav-list-open' : 'nav-list'}>
@@ -106,7 +121,7 @@ function Navigation({ language, setLanguage, copy, name }) {
   </header>;
 }
 
-function Hero({ copy, profile }) {
+const Hero = React.memo(function Hero({ copy, profile }) {
   return <section id="home" className="hero">
     <div className="hero-grid">
       <div className="hero-copy">
@@ -128,12 +143,12 @@ function Hero({ copy, profile }) {
       </div>
     </div>
   </section>;
-}
+});
 
-function About({ copy }) {
+const About = React.memo(function About({ copy }) {
   const sectionRef = useRef(null);
   const layersRef = useRef(null);
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = usePrefersReducedMotion();
 
   useEffect(() => {
     const section = sectionRef.current;
@@ -146,12 +161,17 @@ function About({ copy }) {
     let currentX = 0;
     let currentY = 0;
     let hasPosition = false;
-    const setPosition = (x, y) => {
+    let boundsLeft = 0;
+    let boundsTop = 0;
+
+    const refreshBounds = () => {
       const bounds = layers.getBoundingClientRect();
-      const localX = x - bounds.left;
-      const localY = y - bounds.top;
-      layers.style.setProperty('--spotlight-x', `${localX}px`);
-      layers.style.setProperty('--spotlight-y', `${localY}px`);
+      boundsLeft = bounds.left;
+      boundsTop = bounds.top;
+    };
+    const setPosition = (x, y) => {
+      layers.style.setProperty('--spotlight-x', `${x - boundsLeft}px`);
+      layers.style.setProperty('--spotlight-y', `${y - boundsTop}px`);
     };
     const animate = () => {
       const easing = reduceMotion ? 1 : 0.18;
@@ -170,6 +190,7 @@ function About({ copy }) {
     };
     const onPointerMove = (event) => {
       if (event.pointerType === 'mouse' && reduceMotion) return;
+      refreshBounds();
       pointerX = event.clientX;
       pointerY = event.clientY;
       if (!hasPosition) {
@@ -181,6 +202,7 @@ function About({ copy }) {
       if (!frame) frame = requestAnimationFrame(animate);
     };
     const onPointerEnter = (event) => {
+      refreshBounds();
       section.classList.add('spotlight-active');
       onPointerMove(event);
     };
@@ -190,6 +212,7 @@ function About({ copy }) {
     };
     const onPointerDown = (event) => {
       if (event.pointerType === 'touch') {
+        refreshBounds();
         section.classList.add('spotlight-active');
         onPointerMove(event);
       }
@@ -221,18 +244,27 @@ function About({ copy }) {
       <p className="about-copy about-copy-reveal" aria-hidden="true">{copy.about.paragraph}</p>
     </div>
   </section>;
-}
+});
 
-function Stack({ copy }) {
+const Stack = React.memo(function Stack({ copy }) {
   return <TechStack copy={copy.stack} />;
-}
+});
 
 function Projects({ copy }) {
   const [selectedProject, setSelectedProject] = useState(null);
   const dialogRef = useRef(null);
   const closeButtonRef = useRef(null);
   const returnFocusRef = useRef(null);
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = usePrefersReducedMotion();
+
+  const galleryProjects = useMemo(
+    () => projects.map((project) => ({
+      ...project,
+      image: project.desktopImage,
+      summary: copy.projects.summaries[project.id],
+    })),
+    [copy.projects.summaries],
+  );
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -250,20 +282,16 @@ function Projects({ copy }) {
     return undefined;
   }, [selectedProject]);
 
-  const closeDetails = () => dialogRef.current?.close();
-  const openDetails = (project, trigger) => {
+  const closeDetails = useCallback(() => dialogRef.current?.close(), []);
+  const openDetails = useCallback((project, trigger) => {
     returnFocusRef.current = trigger;
     setSelectedProject(project);
-  };
+  }, []);
 
   return <section id="projects" className="projects-section wrap">
     <header className="simple-section-heading" data-reveal><h2>{copy.projects.title}</h2></header>
     <ProjectsGallery
-      projects={projects.map((project) => ({
-        ...project,
-        image: project.desktopImage,
-        summary: copy.projects.summaries[project.id],
-      }))}
+      projects={galleryProjects}
       copy={copy.projects}
       onOpen={openDetails}
       reduceMotion={reduceMotion}
@@ -279,56 +307,50 @@ function Projects({ copy }) {
         if (event.target === event.currentTarget) closeDetails();
       }}
     >
-      <AnimatePresence mode="wait" initial={false}>
-        {selectedProject && <motion.div
-          className="project-detail-content"
-          key={selectedProject.id}
-          initial={reduceMotion ? false : { opacity: 0, y: 18, scale: 0.985 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={reduceMotion ? undefined : { opacity: 0, y: 12, scale: 0.99 }}
-          transition={{ duration: reduceMotion ? 0 : 0.24, ease: 'easeOut' }}
-        >
-          <div className="project-detail-header">
-            <span className="mono">{copy.projects.detailsLabel}</span>
-            <button type="button" className="project-detail-close" ref={closeButtonRef} onClick={closeDetails} aria-label={copy.projects.closeDetails}><X size={20} /></button>
+      {selectedProject && <div
+        className="project-detail-content"
+        key={selectedProject.id}
+      >
+        <div className="project-detail-header">
+          <span className="mono">{copy.projects.detailsLabel}</span>
+          <button type="button" className="project-detail-close" ref={closeButtonRef} onClick={closeDetails} aria-label={copy.projects.closeDetails}><X size={20} /></button>
+        </div>
+        <div className="project-detail-visuals">
+          <figure>
+            <img src={selectedProject.desktopImage} alt={`${selectedProject.name} ${copy.projects.screenshotAlt}`} decoding="async" />
+            <figcaption>{copy.projects.desktopPreview}</figcaption>
+          </figure>
+          <figure className="project-detail-mobile-visual">
+            <img src={selectedProject.mobileImage} alt={`${selectedProject.name} ${copy.projects.screenshotAlt} — ${copy.projects.mobilePreview}`} decoding="async" />
+            <figcaption>{copy.projects.mobilePreview}</figcaption>
+          </figure>
+        </div>
+        <div className="project-detail-copy">
+          <h2 id="project-detail-title" dir="ltr">{selectedProject.name}</h2>
+          <h3>{copy.projects.overviewLabel}</h3>
+          <p>{copy.projects.summaries[selectedProject.id]}</p>
+          <h3>{copy.projects.featuresLabel}</h3>
+          <ul className="project-detail-features">
+            {copy.projects.features[selectedProject.id].map((feature) => <li key={feature}>{feature}</li>)}
+          </ul>
+          <h3>{copy.projects.technologies}</h3>
+          <ul className="project-tech" aria-label={copy.projects.technologies}>
+            {selectedProject.stack.map((item) => <li key={item} dir="ltr">{item}</li>)}
+          </ul>
+          <div className="project-detail-links">
+            <a href={selectedProject.live} target="_blank" rel="noreferrer">{copy.projects.live}<ArrowUpRight size={16} aria-hidden="true" /></a>
+            {selectedProject.api && <a href={selectedProject.api} target="_blank" rel="noreferrer">{copy.projects.api}<ArrowUpRight size={16} aria-hidden="true" /></a>}
+            {selectedProject.repositories.map((repository) => <a href={repository.url} target="_blank" rel="noreferrer" key={repository.kind}>
+              {copy.projects[repository.kind] || copy.projects.source}<ArrowUpRight size={16} aria-hidden="true" />
+            </a>)}
           </div>
-          <div className="project-detail-visuals">
-            <figure>
-              <img src={selectedProject.desktopImage} alt={`${selectedProject.name} ${copy.projects.screenshotAlt}`} decoding="async" />
-              <figcaption>{copy.projects.desktopPreview}</figcaption>
-            </figure>
-            <figure className="project-detail-mobile-visual">
-              <img src={selectedProject.mobileImage} alt={`${selectedProject.name} ${copy.projects.screenshotAlt} — ${copy.projects.mobilePreview}`} decoding="async" />
-              <figcaption>{copy.projects.mobilePreview}</figcaption>
-            </figure>
-          </div>
-          <div className="project-detail-copy">
-            <h2 id="project-detail-title" dir="ltr">{selectedProject.name}</h2>
-            <h3>{copy.projects.overviewLabel}</h3>
-            <p>{copy.projects.summaries[selectedProject.id]}</p>
-            <h3>{copy.projects.featuresLabel}</h3>
-            <ul className="project-detail-features">
-              {copy.projects.features[selectedProject.id].map((feature) => <li key={feature}>{feature}</li>)}
-            </ul>
-            <h3>{copy.projects.technologies}</h3>
-            <ul className="project-tech" aria-label={copy.projects.technologies}>
-              {selectedProject.stack.map((item) => <li key={item} dir="ltr">{item}</li>)}
-            </ul>
-            <div className="project-detail-links">
-              <a href={selectedProject.live} target="_blank" rel="noreferrer">{copy.projects.live}<ArrowUpRight size={16} aria-hidden="true" /></a>
-              {selectedProject.api && <a href={selectedProject.api} target="_blank" rel="noreferrer">{copy.projects.api}<ArrowUpRight size={16} aria-hidden="true" /></a>}
-              {selectedProject.repositories.map((repository) => <a href={repository.url} target="_blank" rel="noreferrer" key={repository.kind}>
-                {copy.projects[repository.kind] || copy.projects.source}<ArrowUpRight size={16} aria-hidden="true" />
-              </a>)}
-            </div>
-          </div>
-        </motion.div>}
-      </AnimatePresence>
+        </div>
+      </div>}
     </dialog>
   </section>;
 }
 
-function CompetitiveJourney({ copy, rtl }) {
+const CompetitiveJourney = React.memo(function CompetitiveJourney({ copy, rtl }) {
   const [selectedPhoto, setSelectedPhoto] = useState(null);
   const dialogRef = useRef(null);
   const returnFocusRef = useRef(null);
@@ -419,40 +441,49 @@ function CompetitiveJourney({ copy, rtl }) {
       </div>}
     </dialog>
   </section>;
-}
+});
 
-function ContactForm({ copy }) {
-  const [state, handleSubmit] = useForm('xnpdwowv');
-
-  return <form className="contact-form" onSubmit={handleSubmit} aria-busy={state.submitting} aria-label={copy.contact.formLabel}>
-    <label htmlFor="contact-name">{copy.contact.name}
-      <input id="contact-name" name="name" type="text" autoComplete="name" required minLength={2} />
-      <ValidationError className="contact-field-error" field="name" errors={state.errors} />
+function ContactFormFallback({ copy }) {
+  return <form className="contact-form" aria-label={copy.contact.formLabel} onSubmit={(e) => e.preventDefault()}>
+    <label htmlFor="contact-name-placeholder">{copy.contact.name}
+      <input id="contact-name-placeholder" name="name" type="text" readOnly />
     </label>
-    <label htmlFor="contact-email">{copy.contact.email}
-      <input id="contact-email" name="email" type="email" autoComplete="email" required />
-      <ValidationError className="contact-field-error" field="email" errors={state.errors} />
+    <label htmlFor="contact-email-placeholder">{copy.contact.email}
+      <input id="contact-email-placeholder" name="email" type="email" readOnly />
     </label>
-    <label className="contact-field-wide" htmlFor="contact-subject">{copy.contact.subject}
-      <input id="contact-subject" name="subject" type="text" required minLength={2} />
-      <ValidationError className="contact-field-error" field="subject" errors={state.errors} />
+    <label className="contact-field-wide" htmlFor="contact-subject-placeholder">{copy.contact.subject}
+      <input id="contact-subject-placeholder" name="subject" type="text" readOnly />
     </label>
-    <label className="contact-field-wide" htmlFor="contact-message">{copy.contact.message}
-      <textarea id="contact-message" name="message" rows="5" required minLength={8} />
-      <ValidationError className="contact-field-error" field="message" errors={state.errors} />
+    <label className="contact-field-wide" htmlFor="contact-message-placeholder">{copy.contact.message}
+      <textarea id="contact-message-placeholder" name="message" rows="5" readOnly />
     </label>
-    <button className="contact-submit contact-field-wide" type="submit" disabled={state.submitting}>
-      {state.submitting
-        ? <><LoaderCircle className="contact-spinner" size={16} aria-hidden="true" />{copy.contact.sending}</>
-        : <>{copy.contact.submit}<ArrowUpRight size={16} aria-hidden="true" /></>}
+    <button className="contact-submit contact-field-wide" type="button" disabled>
+      {copy.contact.submit}<ArrowUpRight size={16} aria-hidden="true" />
     </button>
-    {state.succeeded && <p className="contact-status contact-status-success contact-field-wide" role="status" aria-live="polite">{copy.contact.success}</p>}
-    {state.errors && !state.succeeded && <p className="contact-status contact-status-error contact-field-wide" role="alert">{copy.contact.error}</p>}
   </form>;
 }
 
-function Contact({ copy, profile }) {
-  return <section id="contact" className="contact-section">
+const Contact = React.memo(function Contact({ copy, profile }) {
+  const sectionRef = useRef(null);
+  const [loadForm, setLoadForm] = useState(false);
+
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || loadForm) return undefined;
+    if (!('IntersectionObserver' in window)) {
+      setLoadForm(true);
+      return undefined;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      setLoadForm(true);
+      observer.disconnect();
+    }, { rootMargin: '400px 0px' });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [loadForm]);
+
+  return <section id="contact" className="contact-section" ref={sectionRef}>
     <div className="wrap contact-inner minimal-contact">
       <div className="contact-main">
         <h2 data-reveal>{copy.contact.title}</h2>
@@ -468,19 +499,21 @@ function Contact({ copy, profile }) {
         </div>
       </div>
       <div className="contact-form-wrap" data-reveal>
-        <ContactForm copy={copy} />
+        {loadForm
+          ? <Suspense fallback={<ContactFormFallback copy={copy} />}><ContactForm copy={copy} /></Suspense>
+          : <ContactFormFallback copy={copy} />}
       </div>
     </div>
   </section>;
-}
+});
 
-function Footer({ copy, profile }) {
+const Footer = React.memo(function Footer({ copy, profile }) {
   return <footer className="footer wrap">
-    <a href="#home" className="footer-mark"><img src="/assets/mina-hany-mark.svg" alt="" />{profile.name}</a>
+    <a href="#home" className="footer-mark"><img src="/assets/mina-hany-mark.svg" alt="" width="26" height="26" decoding="async" />{profile.name}</a>
     <span className="mono">© 2026 {profile.name}</span>
     <a href="#home" className="mono">{copy.footer.backTop}<ArrowUpRight size={13} aria-hidden="true" /></a>
   </footer>;
-}
+});
 
 export default function App() {
   const [language, setLanguage] = useState(() => {
@@ -489,7 +522,7 @@ export default function App() {
   });
   const copy = translations[language];
   const rtl = language === 'ar';
-  useMotion();
+  useRevealObserver();
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -501,6 +534,13 @@ export default function App() {
     document.querySelector('meta[property="og:description"]')?.setAttribute('content', copy.meta.description);
     document.querySelector('meta[property="og:locale"]')?.setAttribute('content', rtl ? 'ar_EG' : 'en_US');
     document.querySelector('meta[property="og:image:alt"]')?.setAttribute('content', copy.meta.imageAlt);
+    if (rtl && !document.getElementById('ar-font-stylesheet')) {
+      const link = document.createElement('link');
+      link.id = 'ar-font-stylesheet';
+      link.rel = 'stylesheet';
+      link.href = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap';
+      document.head.appendChild(link);
+    }
     try { window.localStorage.setItem('portfolio-language', language); }
     catch { /* The selected language remains active for this visit. */ }
   }, [language, rtl, copy]);

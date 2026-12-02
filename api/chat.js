@@ -256,7 +256,7 @@ export function createChatHandler({
           parts: [{ text: content }],
         })),
         config: {
-          systemInstruction: `${assistantInstructions}\n\nThe latest visitor message is primarily in ${responseLanguage}. Respond naturally in ${responseLanguage} unless the visitor explicitly requests another language. The interface language is ${interfaceLanguage} and is only a fallback when the message language is unclear. For Arabic, use Arabic script.`,
+          systemInstruction: `${assistantInstructions}\n\nThe latest visitor message is primarily in ${responseLanguage}. Respond naturally in ${responseLanguage} unless the visitor explicitly requests another language. The interface language is ${interfaceLanguage} and is only a fallback when the message language is unclear. For Arabic, use Arabic script and always refer to Mina using masculine Arabic grammar (e.g., هو، مطوّر، خريج، مهتم، يعمل/بيشتغل).`,
           maxOutputTokens: 500,
         },
       });

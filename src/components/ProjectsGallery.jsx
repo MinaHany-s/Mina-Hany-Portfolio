@@ -3,6 +3,8 @@ import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
 
 const ProjectsScene = lazy(() => import('./ProjectsScene'));
 
+const MOBILE_GALLERY_QUERY = '(max-width: 760px), (hover: none) and (pointer: coarse)';
+
 function canUseWebGL() {
   try {
     const canvas = document.createElement('canvas');
@@ -109,6 +111,7 @@ function MobileProjectCarousel({ projects, activeIndex, setActiveIndex, copy, on
           src={project.image}
           alt={`${project.name} project preview`}
           loading="lazy"
+          decoding="async"
           onLoad={() => setImageStatuses((current) => ({ ...current, [project.image]: 'loaded' }))}
           onError={() => setImageStatuses((current) => ({ ...current, [project.image]: 'error' }))}
           aria-hidden={imageFailed}
@@ -147,32 +150,53 @@ export default function ProjectsGallery({ projects, copy, onOpen, reduceMotion }
   const [activeIndex, setActiveIndex] = useState(0);
   const [shouldLoadScene, setShouldLoadScene] = useState(false);
   const [sceneVisible, setSceneVisible] = useState(false);
-  const [useScene, setUseScene] = useState(false);
-  const [sceneReady, setSceneReady] = useState(false);
+  const [isMobile, setIsMobile] = useState(() => (
+    typeof window !== 'undefined' && window.matchMedia(MOBILE_GALLERY_QUERY).matches
+  ));
+  const [webglChecked, setWebglChecked] = useState(false);
+  const [webglSupported, setWebglSupported] = useState(false);
   const swipeHandlers = useSwipeHandlers(setActiveIndex, projects.length);
 
-  const handleSceneReady = useCallback(() => {
-    setSceneReady(true);
-  }, []);
+  const handleSceneReady = useCallback(() => {}, []);
 
   useEffect(() => {
-    setUseScene(canUseWebGL());
+    const mediaQuery = window.matchMedia(MOBILE_GALLERY_QUERY);
+    const update = () => setIsMobile(mediaQuery.matches);
+    mediaQuery.addEventListener('change', update);
+    update();
+    return () => mediaQuery.removeEventListener('change', update);
   }, []);
 
+  const useScene = !isMobile && (!webglChecked || webglSupported);
+
   useEffect(() => {
-    if (!useScene || !stageRef.current) return undefined;
+    if (isMobile || !stageRef.current) return undefined;
     if (!('IntersectionObserver' in window)) {
-      setSceneVisible(true);
-      setShouldLoadScene(true);
+      const ok = canUseWebGL();
+      setWebglChecked(true);
+      setWebglSupported(ok);
+      if (ok) {
+        setSceneVisible(true);
+        setShouldLoadScene(true);
+      }
       return undefined;
     }
     const observer = new IntersectionObserver(([entry]) => {
       setSceneVisible(entry.isIntersecting);
-      if (entry.isIntersecting) setShouldLoadScene(true);
+      if (entry.isIntersecting) {
+        if (!webglChecked) {
+          const ok = canUseWebGL();
+          setWebglChecked(true);
+          setWebglSupported(ok);
+          if (ok) setShouldLoadScene(true);
+        } else if (webglSupported) {
+          setShouldLoadScene(true);
+        }
+      }
     }, { rootMargin: '240px 0px' });
     observer.observe(stageRef.current);
     return () => observer.disconnect();
-  }, [useScene]);
+  }, [isMobile, webglChecked, webglSupported]);
 
   const setProjectIndex = useCallback((indexOrUpdater) => {
     setActiveIndex(indexOrUpdater);
@@ -198,20 +222,12 @@ export default function ProjectsGallery({ projects, copy, onOpen, reduceMotion }
       {...swipeHandlers}
     >
       {shouldLoadScene && (
-        <div
-          className={`project-gallery-loading${sceneReady ? ' is-loaded' : ''}`}
-          role={sceneReady ? undefined : 'status'}
-          aria-live={sceneReady ? undefined : 'polite'}
-          aria-hidden={sceneReady}
-        >
+        <Suspense fallback={<div className="project-gallery-loading" role="status" aria-live="polite">
           <div className="project-loading-content">
             <span className="project-loading-orbit" aria-hidden="true"><span /></span>
             <span>{copy.loading}</span>
           </div>
-        </div>
-      )}
-      {shouldLoadScene && (
-        <Suspense fallback={null}>
+        </div>}>
           <ProjectsScene
             projects={projects}
             activeIndex={activeIndex}
